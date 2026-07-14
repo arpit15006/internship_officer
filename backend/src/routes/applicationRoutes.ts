@@ -1,0 +1,54 @@
+import { Router } from 'express';
+import {
+  applicationQuerySchema,
+  bulkRejectSchema,
+  bulkShortlistSchema,
+  paramsWithId,
+  rejectSchema,
+  roundCompleteSchema,
+  shortlistSchema,
+} from '@icmp/shared';
+import * as ctrl from '../controllers/applicationController';
+import * as resume from '../controllers/resumeController';
+import { validate } from '../middleware/validate';
+import { resumeUpload } from '../middleware/upload';
+import { asyncHandler } from '../utils/asyncHandler';
+
+const router = Router();
+
+// Bulk endpoints first (avoid clashing with /:id).
+router.post('/bulk-shortlist', validate(bulkShortlistSchema), asyncHandler(ctrl.bulkShortlist));
+router.post('/bulk-reject', validate(bulkRejectSchema), asyncHandler(ctrl.bulkReject));
+
+router.get('/', validate(applicationQuerySchema, 'query'), asyncHandler(ctrl.list));
+router.get('/:id', validate(paramsWithId, 'params'), asyncHandler(ctrl.getOne));
+
+router.post(
+  '/:id/shortlist',
+  validate(paramsWithId, 'params'),
+  validate(shortlistSchema),
+  asyncHandler(ctrl.shortlist),
+);
+router.post(
+  '/:id/reject',
+  validate(paramsWithId, 'params'),
+  validate(rejectSchema),
+  asyncHandler(ctrl.reject),
+);
+router.post(
+  '/:id/round-complete',
+  validate(paramsWithId, 'params'),
+  validate(roundCompleteSchema),
+  asyncHandler(ctrl.roundComplete),
+);
+
+// Resume upload/download
+router.get('/:id/resume', validate(paramsWithId, 'params'), asyncHandler(resume.download));
+router.post(
+  '/:id/resume',
+  validate(paramsWithId, 'params'),
+  resumeUpload.single('resume'),
+  asyncHandler(resume.upload),
+);
+
+export default router;

@@ -1,0 +1,74 @@
+import { z } from 'zod';
+import { APPLICATION_STATUSES, REJECTION_REASONS } from '../constants';
+import {
+  idSchema,
+  isoDate,
+  longText,
+  paginationQuery,
+  requiredText,
+  timeString,
+} from './common';
+
+/** Query/filter params for GET /api/applications */
+export const applicationQuerySchema = paginationQuery.extend({
+  status: z.enum(APPLICATION_STATUSES).optional(),
+  // Free-form so it works with the real shared department names ("Internship
+  // Cell", "TEC Cell") as well as any academic department. Whitelisted string.
+  department: z.string().trim().max(80).optional(),
+  advertisementId: idSchema.optional(),
+  cgpaMin: z.coerce.number().min(0).max(10).optional(),
+  cgpaMax: z.coerce.number().min(0).max(10).optional(),
+  dateFrom: isoDate.optional(),
+  dateTo: isoDate.optional(),
+  search: z.string().trim().max(120).optional(),
+});
+export type ApplicationQuery = z.infer<typeof applicationQuerySchema>;
+
+/** Shortlist a single application — optional note + opt-in notifications. */
+export const shortlistSchema = z.object({
+  note: longText(1000).optional().default(''),
+  // When true, automatically email the student the "shortlist" template.
+  notifyStudent: z.boolean().optional().default(false),
+  // When true, forward/notify the coordinator authority by email.
+  forwardToCoordinator: z.boolean().optional().default(false),
+});
+export type ShortlistInput = z.infer<typeof shortlistSchema>;
+
+/** Reject — mandatory reason (enum + optional detail) + opt-in notify. */
+export const rejectSchema = z.object({
+  reason: z.enum(REJECTION_REASONS, {
+    required_error: 'A rejection reason is required',
+  }),
+  detail: longText(1000).optional().default(''),
+  // When true, automatically email the student the "rejection" template.
+  notifyStudent: z.boolean().optional().default(false),
+});
+export type RejectInput = z.infer<typeof rejectSchema>;
+
+/** Round 1 completion — date/time/venue/contact person/remarks. */
+export const roundCompleteSchema = z.object({
+  date: isoDate,
+  time: timeString,
+  venue: requiredText('Venue', 1, 200),
+  contactPerson: requiredText('Contact person', 1, 200),
+  remarks: requiredText('Remarks', 1, 2000),
+  // When true, automatically email the student the "round_completion" template.
+  notifyStudent: z.boolean().optional().default(false),
+});
+export type RoundCompleteInput = z.infer<typeof roundCompleteSchema>;
+
+/** Bulk action bodies. */
+export const bulkShortlistSchema = z.object({
+  ids: z.array(idSchema).min(1, 'Select at least one application').max(500),
+  note: longText(1000).optional().default(''),
+});
+export type BulkShortlistInput = z.infer<typeof bulkShortlistSchema>;
+
+export const bulkRejectSchema = z.object({
+  ids: z.array(idSchema).min(1, 'Select at least one application').max(500),
+  reason: z.enum(REJECTION_REASONS, {
+    required_error: 'A rejection reason is required',
+  }),
+  detail: longText(1000).optional().default(''),
+});
+export type BulkRejectInput = z.infer<typeof bulkRejectSchema>;

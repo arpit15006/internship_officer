@@ -1,0 +1,153 @@
+/**
+ * Central enums & constants — the single source of truth shared by backend and frontend.
+ * Keep this file free of runtime dependencies so it can be imported anywhere.
+ */
+
+// ---------------------------------------------------------------------------
+// Roles
+// ---------------------------------------------------------------------------
+export const ROLES = ['internship_cell'] as const;
+export type Role = (typeof ROLES)[number];
+
+// ---------------------------------------------------------------------------
+// Advertisement status
+// ---------------------------------------------------------------------------
+export const ADVERTISEMENT_STATUSES = [
+  'Draft',
+  'Published',
+  'Closed',
+  'Archived',
+] as const;
+export type AdvertisementStatus = (typeof ADVERTISEMENT_STATUSES)[number];
+
+// ---------------------------------------------------------------------------
+// Application status
+// ---------------------------------------------------------------------------
+export const APPLICATION_STATUSES = [
+  'Pending',
+  'Under Review',
+  'Shortlisted',
+  'Rejected',
+  'Round1Completed',
+] as const;
+export type ApplicationStatus = (typeof APPLICATION_STATUSES)[number];
+
+// ---------------------------------------------------------------------------
+// Rejection reasons (mandatory, stored permanently)
+// ---------------------------------------------------------------------------
+export const REJECTION_REASONS = [
+  'Low CGPA',
+  'Attendance Criteria Not Met',
+  'Position Filled',
+  'Incomplete Application',
+  'Other',
+] as const;
+export type RejectionReason = (typeof REJECTION_REASONS)[number];
+
+// ---------------------------------------------------------------------------
+// Email templates
+// ---------------------------------------------------------------------------
+export const EMAIL_TEMPLATES = [
+  'shortlist',
+  'interview_call',
+  'rejection',
+  'round_completion',
+] as const;
+export type EmailTemplate = (typeof EMAIL_TEMPLATES)[number];
+
+export const EMAIL_TEMPLATE_LABELS: Record<EmailTemplate, string> = {
+  shortlist: 'Shortlist Email',
+  interview_call: 'Interview Call Email',
+  rejection: 'Rejection Email',
+  round_completion: 'Round Completion Email',
+};
+
+// ---------------------------------------------------------------------------
+// Email delivery status
+// ---------------------------------------------------------------------------
+export const EMAIL_DELIVERY_STATUSES = ['sent', 'failed', 'preview'] as const;
+export type EmailDeliveryStatus = (typeof EMAIL_DELIVERY_STATUSES)[number];
+
+// ---------------------------------------------------------------------------
+// Audit actions
+// ---------------------------------------------------------------------------
+export const AUDIT_ACTIONS = [
+  'ADVERTISEMENT_CREATED',
+  'ADVERTISEMENT_EDITED',
+  'ADVERTISEMENT_CLOSED',
+  'ADVERTISEMENT_ARCHIVED',
+  'ADVERTISEMENT_DELETED',
+  'APPLICATION_SHORTLISTED',
+  'APPLICATION_REJECTED',
+  'APPLICATION_UNDER_REVIEW',
+  'ROUND_COMPLETED',
+  'EMAIL_SENT',
+  'REPORT_EXPORTED',
+  'AUTH_LOGIN',
+  'AUTH_LOGOUT',
+] as const;
+export type AuditAction = (typeof AUDIT_ACTIONS)[number];
+
+// ---------------------------------------------------------------------------
+// Notification types
+// ---------------------------------------------------------------------------
+export const NOTIFICATION_TYPES = [
+  'advertisement',
+  'shortlist',
+  'rejection',
+  'round',
+  'email',
+  'system',
+] as const;
+export type NotificationType = (typeof NOTIFICATION_TYPES)[number];
+
+// ---------------------------------------------------------------------------
+// Departments (10) — used by seed + filters
+// ---------------------------------------------------------------------------
+export const DEPARTMENTS = [
+  'Computer Science',
+  'Information Technology',
+  'Electronics & Communication',
+  'Electrical Engineering',
+  'Mechanical Engineering',
+  'Civil Engineering',
+  'Chemical Engineering',
+  'Biotechnology',
+  'Mathematics & Computing',
+  'Data Science',
+] as const;
+export type Department = (typeof DEPARTMENTS)[number];
+
+// ---------------------------------------------------------------------------
+// Report types & export formats
+// ---------------------------------------------------------------------------
+export const REPORT_TYPES = [
+  'applications',
+  'department',
+  'selections',
+  'final',
+] as const;
+export type ReportType = (typeof REPORT_TYPES)[number];
+
+export const EXPORT_FORMATS = ['excel', 'csv', 'pdf'] as const;
+export type ExportFormat = (typeof EXPORT_FORMATS)[number];
+
+// ---------------------------------------------------------------------------
+// Misc limits
+// ---------------------------------------------------------------------------
+export const FILE_UPLOAD = {
+  MAX_BYTES: 5 * 1024 * 1024, // 5MB
+  ALLOWED_EXTENSIONS: ['.pdf', '.docx'] as const,
+  ALLOWED_MIME: [
+    'application/pdf',
+    'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  ] as const,
+};
+
+export const PAGINATION = {
+  DEFAULT_PAGE: 1,
+  DEFAULT_LIMIT: 20,
+  MAX_LIMIT: 100,
+};
+
+export const GENERIC_ERROR_MESSAGE = 'Something went wrong';

@@ -1,0 +1,64 @@
+import type { Request, Response } from 'express';
+import type { LoginInput, ChangePasswordInput } from '@icmp/shared';
+import {
+  ACCESS_COOKIE,
+  REFRESH_COOKIE,
+  cookieOptions,
+} from '../config/env';
+import * as authService from '../services/authService';
+import { actorFrom } from '../middleware/auth';
+import { verifyRefreshToken } from '../utils/auth';
+import { UnauthorizedError } from '../utils/errors';
+import { ok } from '../utils/http';
+import type { AuthTokens } from '../services/authService';
+
+const ACCESS_MAX_AGE = 15 * 60 * 1000; // 15m
+const REFRESH_MAX_AGE = 7 * 24 * 60 * 60 * 1000; // 7d
+
+function setAuthCookies(res: Response, tokens: AuthTokens) {
+  res.cookie(ACCESS_COOKIE, tokens.accessToken, { ...cookieOptions, maxAge: ACCESS_MAX_AGE });
+  res.cookie(REFRESH_COOKIE, tokens.refreshToken, { ...cookieOptions, maxAge: REFRESH_MAX_AGE });
+}
+
+export async function login(req: Request, res: Response) {
+  const input = req.body as LoginInput;
+  const ip =
+    (req.headers['x-forwarded-for'] as string)?.split(',')[0]?.trim() ||
+    req.socket.remoteAddress ||
+    'unknown';
+  const { user, tokens } = await authService.login(input, ip);
+  setAuthCookies(res, tokens);
+  return ok(res, user, 'Logged in');
+}
+
+export async function refresh(req: Request, res: Response) {
+  const token = req.cookies?.[REFRESH_COOKIE];
+  if (!token) throw new UnauthorizedError('Session expired');
+  let sub: string;
+  try {
+    sub = verifyRefreshToken(token).sub;
+  } catch {
+    throw new UnauthorizedError('Session expired');
+  }
+  const tokens = await authService.refresh(sub);
+  setAuthCookies(res, tokens);
+  return ok(res, { refreshed: true });
+}
+
+export async function me(req: Request, res: Response) {
+  const user = await authService.me(req.user!.sub);
+  return ok(res, user);
+}
+
+export async function logout(req: Request, res: Response) {
+  // logout is auth-guarded so req.user is present
+  await authService.logout(actorFrom(req));
+  res.clearCookie(ACCESS_COOKIE, cookieOptions);
+  res.clearCookie(REFRESH_COOKIE, cookieOptions);
+  return ok(res, { loggedOut: true }, 'Logged out');
+}
+
+export async function changePassword(req: Request, res: Response) {
+  await authService.changePassword(actorFrom(req), req.body as ChangePasswordInput);
+  return ok(res, { changed: true }, 'Password updated');
+}

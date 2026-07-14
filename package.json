@@ -1,0 +1,17 @@
+{
+  "name": "internship-cell-portal",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Internship Cell Management Portal — monorepo (shared + backend + frontend)",
+  "workspaces": [
+    "shared",
+    "backend",
+    "frontend"
+  ],
+  "scripts": {
+    "seed": "npm run seed --workspace backend",
+    "dev:backend": "npm run dev --workspace backend",
+    "dev:frontend": "npm run dev --workspace frontend",
+    "build:frontend": "npm run build --workspace frontend"
+  }
+}

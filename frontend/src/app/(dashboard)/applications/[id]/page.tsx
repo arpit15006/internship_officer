@@ -1,0 +1,239 @@
+"use client";
+
+import { use, useState } from "react";
+import Link from "next/link";
+import { ArrowLeft, Star, X, CheckCircle2, FileDown, Mail } from "lucide-react";
+import { toast } from "sonner";
+import { PageHeader } from "@/components/page-header";
+import { StatusBadge } from "@/components/status-badge";
+import { Timeline } from "@/components/applications/timeline";
+import { RejectDialog } from "@/components/applications/reject-dialog";
+import { RoundDialog } from "@/components/applications/round-dialog";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import {
+  useApplication,
+  useRoundComplete,
+  useShortlist,
+} from "@/lib/queries/applications";
+import { useRejectWithUndo } from "@/lib/use-reject-with-undo";
+import { apiUrl } from "@/lib/api";
+import { fmtDate, fmtDateTime, initials } from "@/lib/format";
+
+function Field({ label, value }: { label: string; value: React.ReactNode }) {
+  return (
+    <div className="space-y-0.5">
+      <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{label}</p>
+      <p className="text-sm text-foreground break-all">{value || "—"}</p>
+    </div>
+  );
+}
+
+export default function ApplicationDetailPage({
+  params,
+}: {
+  params: Promise<{ id: string }>;
+}) {
+  const { id } = use(params);
+  const { data: app, isLoading } = useApplication(id);
+  const shortlist = useShortlist();
+  const round = useRoundComplete();
+  const { rejectWithUndo } = useRejectWithUndo();
+  const [rejectOpen, setRejectOpen] = useState(false);
+  const [roundOpen, setRoundOpen] = useState(false);
+
+  if (isLoading) {
+    return <div className="space-y-4"><Skeleton className="h-10 w-64" /><Skeleton className="h-96 w-full" /></div>;
+  }
+  if (!app) return <p className="text-sm text-muted-foreground">Application not found.</p>;
+
+  return (
+    <>
+      <Button asChild variant="ghost" size="sm" className="cursor-pointer -ml-2 w-fit">
+        <Link href="/applications"><ArrowLeft className="h-4 w-4" /> Back</Link>
+      </Button>
+
+      <PageHeader
+        title={app.studentName}
+        description={`${app.enrollmentNumber} · ${app.department}`}
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            <Button asChild variant="outline" className="cursor-pointer">
+              <Link href={`/emails?applicationId=${app.id}`}><Mail className="h-4 w-4" /> Email</Link>
+            </Button>
+            {app.resume ? (
+              <Button asChild variant="outline" className="cursor-pointer">
+                <a href={apiUrl(`/applications/${app.id}/resume`)} target="_blank" rel="noreferrer">
+                  <FileDown className="h-4 w-4" /> Resume
+                </a>
+              </Button>
+            ) : null}
+            <Button
+              className="cursor-pointer"
+              disabled={app.status === "Shortlisted"}
+              onClick={() =>
+                shortlist.mutate(
+                  { id: app.id, notifyStudent: true, forwardToCoordinator: true },
+                  { onSuccess: () => toast.success("Shortlisted", { description: "Student notified and forwarded to coordinator." }) },
+                )
+              }
+            >
+              <Star className="h-4 w-4" /> Shortlist
+            </Button>
+            <Button
+              variant="outline"
+              className="cursor-pointer"
+              disabled={app.status !== "Shortlisted"}
+              onClick={() => setRoundOpen(true)}
+            >
+              <CheckCircle2 className="h-4 w-4" /> Round 1
+            </Button>
+            <Button variant="outline" className="cursor-pointer text-destructive" onClick={() => setRejectOpen(true)}>
+              <X className="h-4 w-4" /> Reject
+            </Button>
+          </div>
+        }
+      />
+
+      <div className="flex items-center gap-3">
+        <Avatar className="h-12 w-12">
+          <AvatarFallback className="bg-primary text-primary-foreground">{initials(app.studentName)}</AvatarFallback>
+        </Avatar>
+        <StatusBadge status={app.status} />
+      </div>
+
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+        <div className="space-y-4 lg:col-span-2">
+          <Card className="p-6">
+            <h2 className="mb-4 text-sm font-semibold">Student Profile</h2>
+            <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
+              <Field label="Email" value={app.email} />
+              <Field label="Phone" value={app.phone} />
+              <Field label="CGPA" value={app.cgpa.toFixed(2)} />
+              <Field label="Attendance" value={`${app.attendance}%`} />
+              <Field label="Applied" value={fmtDate(app.appliedDate)} />
+              <Field label="Advertisement" value={app.advertisementTitle} />
+            </div>
+          </Card>
+
+          <Card className="p-6">
+            <h2 className="mb-4 text-sm font-semibold">Education</h2>
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Degree</TableHead>
+                  <TableHead>Institution</TableHead>
+                  <TableHead>Year</TableHead>
+                  <TableHead className="text-right">CGPA</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {app.education.map((e, i) => (
+                  <TableRow key={i}>
+                    <TableCell className="font-medium">{e.degree}</TableCell>
+                    <TableCell className="text-muted-foreground">{e.institution}</TableCell>
+                    <TableCell>{e.year}</TableCell>
+                    <TableCell className="text-right tabular-nums">{e.cgpa}</TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </Card>
+
+          <Card className="p-6">
+            <h2 className="mb-4 text-sm font-semibold">References</h2>
+            <div className="space-y-3">
+              {app.references.map((r, i) => (
+                <div key={i} className="flex flex-col gap-0.5 rounded-lg border border-border p-3">
+                  <p className="text-sm font-medium">{r.name}</p>
+                  <p className="text-xs text-muted-foreground">{r.designation}</p>
+                  <p className="text-xs text-muted-foreground">{r.email} · {r.phone}</p>
+                </div>
+              ))}
+            </div>
+          </Card>
+
+          {app.roundOne ? (
+            <Card className="border-emerald-200 bg-emerald-50/40 p-6">
+              <h2 className="mb-3 text-sm font-semibold text-emerald-700">Round 1 Details</h2>
+              <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+                <Field label="Date" value={fmtDate(app.roundOne.date)} />
+                <Field label="Time" value={app.roundOne.time} />
+                <Field label="Venue" value={app.roundOne.venue} />
+                <Field label="Contact Person" value={app.roundOne.contactPerson} />
+              </div>
+              {app.roundOne.remarks ? (
+                <p className="mt-3 text-sm text-foreground">{app.roundOne.remarks}</p>
+              ) : null}
+            </Card>
+          ) : null}
+
+          {app.rejection ? (
+            <Card className="border-red-200 bg-red-50/50 p-6">
+              <h2 className="mb-2 text-sm font-semibold text-red-700">Rejection</h2>
+              <p className="text-sm"><Badge variant="destructive">{app.rejection.reason}</Badge></p>
+              {app.rejection.detail ? <p className="mt-2 text-sm text-foreground">{app.rejection.detail}</p> : null}
+              <p className="mt-2 text-xs text-muted-foreground">{fmtDateTime(app.rejection.rejectedAt)}</p>
+            </Card>
+          ) : null}
+        </div>
+
+        <div className="space-y-4">
+          <Card className="p-6">
+            <h2 className="mb-4 text-sm font-semibold">Application Timeline</h2>
+            <Timeline entries={app.timeline} />
+          </Card>
+
+          <Card className="p-6">
+            <h2 className="mb-4 text-sm font-semibold">Audit History</h2>
+            {app.auditHistory.length === 0 ? (
+              <p className="text-sm text-muted-foreground">No audit entries.</p>
+            ) : (
+              <ul className="space-y-3">
+                {app.auditHistory.map((a) => (
+                  <li key={a.id} className="border-b border-border pb-2 last:border-0">
+                    <p className="text-sm font-medium">{a.action.replaceAll("_", " ")}</p>
+                    <p className="text-xs text-muted-foreground">
+                      {a.userName} · {fmtDateTime(a.timestamp)}
+                    </p>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Card>
+        </div>
+      </div>
+
+      <RejectDialog
+        open={rejectOpen}
+        onOpenChange={setRejectOpen}
+        onConfirm={(input) => {
+          rejectWithUndo(app.id, app.studentName, input);
+          setRejectOpen(false);
+        }}
+      />
+      <RoundDialog
+        open={roundOpen}
+        onOpenChange={setRoundOpen}
+        loading={round.isPending}
+        onConfirm={(input) =>
+          round.mutate(
+            { id: app.id, input },
+            { onSuccess: () => { toast.success("Round 1 marked complete"); setRoundOpen(false); } },
+          )
+        }
+      />
+    </>
+  );
+}

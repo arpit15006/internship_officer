@@ -1,0 +1,177 @@
+import type {
+  AdvertisementStatus,
+  ApplicationStatus,
+  AuditAction,
+  Department,
+  EmailDeliveryStatus,
+  EmailTemplate,
+  NotificationType,
+  RejectionReason,
+  Role,
+} from '../constants';
+
+/** Common audit-friendly base fields stamped on every document. */
+export interface BaseEntity {
+  id: string;
+  createdAt: string; // ISO
+  updatedAt: string; // ISO
+}
+
+// ---------------------------------------------------------------------------
+// User
+// ---------------------------------------------------------------------------
+export interface User extends BaseEntity {
+  email: string;
+  name: string;
+  role: Role;
+  passwordHash: string;
+}
+
+/** User shape returned to the client (never includes the hash). */
+export type SafeUser = Omit<User, 'passwordHash'>;
+
+// ---------------------------------------------------------------------------
+// Advertisement
+// ---------------------------------------------------------------------------
+export interface Advertisement extends BaseEntity {
+  title: string;
+  department: Department;
+  vacancy: number;
+  stipend: string;
+  duration: string;
+  requiredSkills: string[];
+  description: string;
+  responsibilities: string;
+  eligibilityCriteria: string;
+  interviewDate: string;
+  interviewTime: string;
+  venue: string;
+  applicationDeadline: string;
+  status: AdvertisementStatus;
+  createdBy: string; // user id
+  createdByName: string;
+  // Soft-delete — never physically removed.
+  isDeleted: boolean;
+  deletedAt: string | null;
+  // Denormalized counter, kept in sync by the application service.
+  applicationsCount: number;
+}
+
+// ---------------------------------------------------------------------------
+// Application
+// ---------------------------------------------------------------------------
+export interface EducationDetail {
+  degree: string;
+  institution: string;
+  year: string;
+  cgpa: number;
+}
+
+export interface Reference {
+  name: string;
+  designation: string;
+  email: string;
+  phone: string;
+}
+
+export interface ResumeRef {
+  fileName: string; // stored uuid filename
+  originalName: string;
+  mimeType: string;
+  sizeBytes: number;
+  uploadedAt: string;
+}
+
+export interface TimelineEntry {
+  id: string;
+  at: string; // ISO
+  type: string; // e.g. 'applied' | 'shortlisted' | 'rejected' | 'round1'
+  title: string;
+  description: string;
+  by: string; // user id or 'system'
+}
+
+export interface RoundOneResult {
+  date: string;
+  time: string;
+  venue: string;
+  contactPerson: string;
+  remarks: string;
+  completedAt: string;
+  completedBy: string;
+}
+
+export interface RejectionInfo {
+  reason: RejectionReason;
+  detail: string;
+  rejectedAt: string;
+  rejectedBy: string;
+}
+
+export interface Application extends BaseEntity {
+  advertisementId: string;
+  advertisementTitle: string;
+  studentName: string;
+  enrollmentNumber: string;
+  email: string;
+  phone: string;
+  department: Department;
+  cgpa: number;
+  attendance: number; // percentage
+  education: EducationDetail[];
+  references: Reference[];
+  resume: ResumeRef | null;
+  status: ApplicationStatus;
+  appliedDate: string;
+  timeline: TimelineEntry[];
+  rejection: RejectionInfo | null;
+  roundOne: RoundOneResult | null;
+}
+
+// ---------------------------------------------------------------------------
+// Audit log (append-only, never deleted)
+// ---------------------------------------------------------------------------
+export interface AuditLog {
+  id: string;
+  action: AuditAction;
+  userId: string;
+  userName: string;
+  entity: string; // 'advertisement' | 'application' | 'email' | 'auth'
+  entityId: string;
+  previousValue: unknown;
+  newValue: unknown;
+  ip: string;
+  timestamp: string;
+}
+
+// ---------------------------------------------------------------------------
+// Email log (never deleted)
+// ---------------------------------------------------------------------------
+export interface EmailLog {
+  id: string;
+  recipient: string;
+  recipientName: string;
+  applicationId: string;
+  template: EmailTemplate;
+  subject: string;
+  sentBy: string;
+  sentByName: string;
+  sentAt: string;
+  deliveryStatus: EmailDeliveryStatus;
+  previewUrl: string | null;
+  error: string | null;
+}
+
+// ---------------------------------------------------------------------------
+// Notification
+// ---------------------------------------------------------------------------
+export interface Notification {
+  id: string;
+  title: string;
+  message: string;
+  type: NotificationType;
+  entityId: string | null;
+  link: string | null;
+  read: boolean;
+  createdAt: string;
+}

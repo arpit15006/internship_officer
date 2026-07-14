@@ -1,0 +1,12 @@
+[
+  {
+    "id": "notif_da4d13bcdec0",
+    "title": "Welcome to ICMP",
+    "message": "Your Internship Cell Portal is ready. Start by reviewing applications.",
+    "type": "system",
+    "entityId": null,
+    "link": "/dashboard",
+    "read": false,
+    "createdAt": "2026-06-21T09:00:00.000Z"
+  }
+]

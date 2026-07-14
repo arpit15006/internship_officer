@@ -1,0 +1,291 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { Loader2, Check } from "lucide-react";
+import { toast } from "sonner";
+import { z } from "zod";
+import {
+  ADVERTISEMENT_STATUSES,
+  DEPARTMENTS,
+  createAdvertisementSchema,
+  isoDate,
+  type Advertisement,
+  type CreateAdvertisementInput,
+} from "@icmp/shared";
+
+// On EDIT we relax the future-date rule (an already-published ad may legitimately
+// keep a past interview date / deadline) — mirrors the backend updateAdvertisementSchema.
+// On CREATE we keep the strict future-date validation.
+const editAdvertisementSchema = createAdvertisementSchema.extend({
+  interviewDate: isoDate,
+  applicationDeadline: isoDate,
+});
+
+// Form values use the schema INPUT type (fields with .default() are optional
+// on input but present on output). We submit the parsed output to the API.
+type AdFormValues = z.input<typeof createAdvertisementSchema>;
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { Label } from "@/components/ui/label";
+import { Card } from "@/components/ui/card";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { ApiError } from "@/lib/api";
+
+const DRAFT_KEY = "icmp:ad-draft";
+
+function FieldError({ msg }: { msg?: string }) {
+  return msg ? <p className="text-xs text-destructive">{msg}</p> : null;
+}
+
+export function AdvertisementForm({
+  mode,
+  initial,
+  submitting,
+  onSubmit,
+}: {
+  mode: "create" | "edit";
+  initial?: Advertisement;
+  submitting: boolean;
+  onSubmit: (values: CreateAdvertisementInput) => Promise<void>;
+}) {
+  const [savedAt, setSavedAt] = useState<string | null>(null);
+  const firstLoad = useRef(true);
+  const schema = mode === "edit" ? editAdvertisementSchema : createAdvertisementSchema;
+
+  const baseDefaults: AdFormValues = {
+    department: initial?.department ?? DEPARTMENTS[0],
+    title: initial?.title ?? "",
+    vacancy: initial?.vacancy ?? 1,
+    stipend: initial?.stipend ?? "",
+    duration: initial?.duration ?? "",
+    requiredSkills: initial?.requiredSkills ?? [],
+    description: initial?.description ?? "",
+    responsibilities: initial?.responsibilities ?? "",
+    eligibilityCriteria: initial?.eligibilityCriteria ?? "",
+    interviewDate: initial?.interviewDate?.slice(0, 10) ?? "",
+    interviewTime: initial?.interviewTime ?? "10:00",
+    venue: initial?.venue ?? "",
+    applicationDeadline: initial?.applicationDeadline?.slice(0, 10) ?? "",
+    status: initial?.status ?? "Draft",
+  };
+
+  // Compute the INITIAL form values ONCE, merging any autosaved draft (create
+  // mode only) synchronously — so the uncontrolled fields initialize with the
+  // final value and we never call reset() after mount (which triggers Base UI's
+  // "changing default value of an uncontrolled field" warning).
+  const initialValues = useRef<AdFormValues>(
+    (() => {
+      if (mode !== "create" || typeof window === "undefined") return baseDefaults;
+      try {
+        const raw = window.localStorage.getItem(DRAFT_KEY);
+        if (raw) {
+          return { ...baseDefaults, ...JSON.parse(raw) };
+        }
+      } catch {
+        /* ignore malformed draft */
+      }
+      return baseDefaults;
+    })(),
+  ).current;
+
+  const {
+    register,
+    handleSubmit,
+    watch,
+    setValue,
+    setError,
+    formState: { errors },
+  } = useForm<AdFormValues>({
+    resolver: zodResolver(schema) as never,
+    defaultValues: initialValues,
+  });
+
+  // Notify once when a draft was restored (the values were already merged into
+  // the form's initial state above — no reset() needed).
+  useEffect(() => {
+    if (mode === "create" && typeof window !== "undefined") {
+      try {
+        const raw = window.localStorage.getItem(DRAFT_KEY);
+        if (raw) {
+          JSON.parse(raw);
+          toast.info("Restored an unsaved draft");
+        }
+      } catch {
+        /* ignore malformed draft */
+      }
+    }
+  }, [mode]);
+
+  // Autosave draft to localStorage (debounced) — create mode only.
+  // RHF's watch(callback) ignores the callback's return value, so we debounce
+  // via a shared ref timer that is cleared on each change.
+  const autosaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => {
+    if (mode !== "create") return;
+    const sub = watch((values) => {
+      if (firstLoad.current) {
+        firstLoad.current = false;
+        return;
+      }
+      if (autosaveTimer.current) clearTimeout(autosaveTimer.current);
+      autosaveTimer.current = setTimeout(() => {
+        localStorage.setItem(DRAFT_KEY, JSON.stringify(values));
+        setSavedAt(new Date().toLocaleTimeString());
+      }, 800);
+    });
+    return () => {
+      sub.unsubscribe();
+      if (autosaveTimer.current) clearTimeout(autosaveTimer.current);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mode, watch]);
+
+  const skillsText = (watch("requiredSkills") ?? []).join(", ");
+
+  const submit = async (values: AdFormValues) => {
+    try {
+      // Schema parse fills defaults → produces the API output type.
+      await onSubmit(schema.parse(values) as CreateAdvertisementInput);
+      if (mode === "create") localStorage.removeItem(DRAFT_KEY);
+    } catch (err) {
+      if (err instanceof ApiError && err.fieldErrors) {
+        for (const [field, msgs] of Object.entries(err.fieldErrors)) {
+          setError(field as keyof AdFormValues, { message: msgs[0] });
+        }
+      }
+      toast.error(err instanceof Error ? err.message : "Failed to save");
+    }
+  };
+
+  return (
+    <form onSubmit={handleSubmit(submit)} className="space-y-6" noValidate>
+      <Card className="space-y-5 p-6">
+        <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
+          <div className="space-y-1.5 sm:col-span-2">
+            <Label htmlFor="title">Internship Title *</Label>
+            <Input id="title" placeholder="Frontend Intern" aria-invalid={!!errors.title} {...register("title")} />
+            <FieldError msg={errors.title?.message} />
+          </div>
+
+          <div className="space-y-1.5">
+            <Label htmlFor="department">Department *</Label>
+            <Select
+              defaultValue={initialValues.department}
+              onValueChange={(v) => setValue("department", v as (typeof DEPARTMENTS)[number], { shouldDirty: true })}
+            >
+              <SelectTrigger id="department"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                {DEPARTMENTS.map((d) => <SelectItem key={d} value={d}>{d}</SelectItem>)}
+              </SelectContent>
+            </Select>
+            <FieldError msg={errors.department?.message} />
+          </div>
+
+          <div className="space-y-1.5">
+            <Label htmlFor="vacancy">Vacancy *</Label>
+            <Input id="vacancy" type="number" min={1} aria-invalid={!!errors.vacancy} {...register("vacancy")} />
+            <FieldError msg={errors.vacancy?.message} />
+          </div>
+
+          <div className="space-y-1.5">
+            <Label htmlFor="stipend">Stipend</Label>
+            <Input id="stipend" placeholder="₹15,000/mo" {...register("stipend")} />
+          </div>
+
+          <div className="space-y-1.5">
+            <Label htmlFor="duration">Duration</Label>
+            <Input id="duration" placeholder="3 months" {...register("duration")} />
+          </div>
+
+          <div className="space-y-1.5 sm:col-span-2">
+            <Label htmlFor="skills">Required Skills (comma separated)</Label>
+            <Input
+              id="skills"
+              placeholder="React, TypeScript, Node.js"
+              value={skillsText}
+              onChange={(e) =>
+                setValue(
+                  "requiredSkills",
+                  e.target.value.split(",").map((s) => s.trim()).filter(Boolean),
+                  { shouldDirty: true },
+                )
+              }
+            />
+          </div>
+        </div>
+      </Card>
+
+      <Card className="space-y-5 p-6">
+        <div className="space-y-1.5">
+          <Label htmlFor="description">Description</Label>
+          <Textarea id="description" rows={4} placeholder="Role overview…" {...register("description")} />
+          <FieldError msg={errors.description?.message} />
+        </div>
+        <div className="space-y-1.5">
+          <Label htmlFor="responsibilities">Responsibilities</Label>
+          <Textarea id="responsibilities" rows={3} {...register("responsibilities")} />
+        </div>
+        <div className="space-y-1.5">
+          <Label htmlFor="eligibilityCriteria">Eligibility Criteria</Label>
+          <Textarea id="eligibilityCriteria" rows={3} {...register("eligibilityCriteria")} />
+        </div>
+      </Card>
+
+      <Card className="space-y-5 p-6">
+        <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
+          <div className="space-y-1.5">
+            <Label htmlFor="interviewDate">Interview Date *</Label>
+            <Input id="interviewDate" type="date" aria-invalid={!!errors.interviewDate} {...register("interviewDate")} />
+            <FieldError msg={errors.interviewDate?.message} />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="interviewTime">Interview Time *</Label>
+            <Input id="interviewTime" type="time" {...register("interviewTime")} />
+            <FieldError msg={errors.interviewTime?.message} />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="venue">Venue</Label>
+            <Input id="venue" placeholder="Seminar Hall A" {...register("venue")} />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="applicationDeadline">Application Deadline *</Label>
+            <Input id="applicationDeadline" type="date" aria-invalid={!!errors.applicationDeadline} {...register("applicationDeadline")} />
+            <FieldError msg={errors.applicationDeadline?.message} />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="status">Status</Label>
+            <Select
+              defaultValue={initialValues.status}
+              onValueChange={(v) => setValue("status", v as (typeof ADVERTISEMENT_STATUSES)[number], { shouldDirty: true })}
+            >
+              <SelectTrigger id="status"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                {ADVERTISEMENT_STATUSES.map((s) => <SelectItem key={s} value={s}>{s}</SelectItem>)}
+              </SelectContent>
+            </Select>
+          </div>
+        </div>
+      </Card>
+
+      <div className="flex items-center justify-between">
+        <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
+          {mode === "create" && savedAt ? (
+            <><Check className="h-3.5 w-3.5 text-emerald-600" /> Draft autosaved at {savedAt}</>
+          ) : null}
+        </span>
+        <Button type="submit" className="cursor-pointer" disabled={submitting}>
+          {submitting ? <><Loader2 className="h-4 w-4 animate-spin" /> Saving…</> : mode === "create" ? "Create Advertisement" : "Save Changes"}
+        </Button>
+      </div>
+    </form>
+  );
+}

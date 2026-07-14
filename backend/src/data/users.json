@@ -1,0 +1,11 @@
+[
+  {
+    "id": "usr_officer_001",
+    "email": "officer@icmp.local",
+    "name": "Internship Cell Officer",
+    "role": "internship_cell",
+    "passwordHash": "$2a$12$zz6fTbcCUimYb/uCXwRyTu64sTgXz.zvvyuZXDrbxmuX3As2RRbP.",
+    "createdAt": "2025-12-03T09:00:00.000Z",
+    "updatedAt": "2025-12-03T09:00:00.000Z"
+  }
+]
