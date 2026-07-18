@@ -8,6 +8,9 @@ import type {
   Paginated,
   RejectInput,
   RoundCompleteInput,
+  ShortlistInput,
+  InterviewCompleteInput,
+  ReadyToJoinInput,
 } from "@icmp/shared";
 import { api, qs } from "@/lib/api";
 
@@ -42,19 +45,8 @@ function useInvalidate() {
 export function useShortlist() {
   const invalidate = useInvalidate();
   return useMutation({
-    mutationFn: ({
-      id,
-      notifyStudent = false,
-      forwardToCoordinator = false,
-    }: {
-      id: string;
-      notifyStudent?: boolean;
-      forwardToCoordinator?: boolean;
-    }) =>
-      api.post<Application>(`/applications/${id}/shortlist`, {
-        notifyStudent,
-        forwardToCoordinator,
-      }),
+    mutationFn: ({ id, input }: { id: string; input: ShortlistInput }) =>
+      api.post<Application>(`/applications/${id}/shortlist`, input),
     onSuccess: invalidate,
   });
 }
@@ -64,6 +56,24 @@ export function useReject() {
   return useMutation({
     mutationFn: ({ id, input }: { id: string; input: RejectInput }) =>
       api.post<Application>(`/applications/${id}/reject`, input),
+    onSuccess: invalidate,
+  });
+}
+
+export function useInterviewComplete() {
+  const invalidate = useInvalidate();
+  return useMutation({
+    mutationFn: ({ id, input }: { id: string; input: InterviewCompleteInput }) =>
+      api.post<Application>(`/applications/${id}/interview-complete`, input),
+    onSuccess: invalidate,
+  });
+}
+
+export function useReadyToJoin() {
+  const invalidate = useInvalidate();
+  return useMutation({
+    mutationFn: ({ id, input }: { id: string; input: ReadyToJoinInput }) =>
+      api.post<Application>(`/applications/${id}/ready-to-join`, input),
     onSuccess: invalidate,
   });
 }

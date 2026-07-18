@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { useForm } from "react-hook-form";
+import { useForm, Controller } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Loader2, Check } from "lucide-react";
 import { toast } from "sonner";
@@ -28,6 +28,7 @@ const editAdvertisementSchema = createAdvertisementSchema.extend({
 type AdFormValues = z.input<typeof createAdvertisementSchema>;
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { DatePicker } from "@/components/ui/date-picker";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { Card } from "@/components/ui/card";
@@ -103,6 +104,7 @@ export function AdvertisementForm({
     watch,
     setValue,
     setError,
+    control,
     formState: { errors },
   } = useForm<AdFormValues>({
     resolver: zodResolver(schema) as never,
@@ -149,7 +151,16 @@ export function AdvertisementForm({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mode, watch]);
 
-  const skillsText = (watch("requiredSkills") ?? []).join(", ");
+  const [skillsInput, setSkillsInput] = useState("");
+  const [durationMonths, setDurationMonths] = useState("");
+
+  useEffect(() => {
+    const src = initial || initialValues;
+    if (src) {
+      setSkillsInput((src.requiredSkills ?? []).join(", "));
+      setDurationMonths(src.duration ? String(src.duration).replace(/[^0-9]/g, '') : '');
+    }
+  }, [initial, initialValues]);
 
   const submit = async (values: AdFormValues) => {
     try {
@@ -202,8 +213,22 @@ export function AdvertisementForm({
           </div>
 
           <div className="space-y-1.5">
-            <Label htmlFor="duration">Duration</Label>
-            <Input id="duration" placeholder="3 months" {...register("duration")} />
+            <Label htmlFor="duration">Duration (Months)</Label>
+            <div className="flex items-center gap-2">
+              <Input
+                id="duration"
+                type="number"
+                min={1}
+                placeholder="3"
+                value={durationMonths}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setDurationMonths(val);
+                  setValue("duration", val ? `${val} Months` : "", { shouldDirty: true });
+                }}
+              />
+              <span className="text-sm text-muted-foreground whitespace-nowrap">Months</span>
+            </div>
           </div>
 
           <div className="space-y-1.5 sm:col-span-2">
@@ -211,14 +236,16 @@ export function AdvertisementForm({
             <Input
               id="skills"
               placeholder="React, TypeScript, Node.js"
-              value={skillsText}
-              onChange={(e) =>
+              value={skillsInput}
+              onChange={(e) => {
+                const val = e.target.value;
+                setSkillsInput(val);
                 setValue(
                   "requiredSkills",
-                  e.target.value.split(",").map((s) => s.trim()).filter(Boolean),
+                  val.split(",").map((s) => s.trim()).filter(Boolean),
                   { shouldDirty: true },
-                )
-              }
+                );
+              }}
             />
           </div>
         </div>
@@ -244,7 +271,17 @@ export function AdvertisementForm({
         <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
           <div className="space-y-1.5">
             <Label htmlFor="interviewDate">Interview Date *</Label>
-            <Input id="interviewDate" type="date" aria-invalid={!!errors.interviewDate} {...register("interviewDate")} />
+            <Controller
+              control={control}
+              name="interviewDate"
+              render={({ field }) => (
+                <DatePicker
+                  value={field.value || ""}
+                  onChange={field.onChange}
+                  placeholder="Select date…"
+                />
+              )}
+            />
             <FieldError msg={errors.interviewDate?.message} />
           </div>
           <div className="space-y-1.5">
@@ -258,7 +295,17 @@ export function AdvertisementForm({
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="applicationDeadline">Application Deadline *</Label>
-            <Input id="applicationDeadline" type="date" aria-invalid={!!errors.applicationDeadline} {...register("applicationDeadline")} />
+            <Controller
+              control={control}
+              name="applicationDeadline"
+              render={({ field }) => (
+                <DatePicker
+                  value={field.value || ""}
+                  onChange={field.onChange}
+                  placeholder="Select date…"
+                />
+              )}
+            />
             <FieldError msg={errors.applicationDeadline?.message} />
           </div>
           <div className="space-y-1.5">
@@ -279,7 +326,7 @@ export function AdvertisementForm({
       <div className="flex items-center justify-between">
         <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
           {mode === "create" && savedAt ? (
-            <><Check className="h-3.5 w-3.5 text-emerald-600" /> Draft autosaved at {savedAt}</>
+            <><Check className="h-3.5 w-3.5 text-success" /> Draft autosaved at {savedAt}</>
           ) : null}
         </span>
         <Button type="submit" className="cursor-pointer" disabled={submitting}>

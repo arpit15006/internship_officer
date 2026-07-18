@@ -23,12 +23,26 @@ export type AdvertisementStatus = (typeof ADVERTISEMENT_STATUSES)[number];
 // ---------------------------------------------------------------------------
 // Application status
 // ---------------------------------------------------------------------------
+export const APPLICATION_STATUS = {
+  APPLIED: 'Applied',
+  INTERVIEW_SCHEDULED: 'Interview Scheduled',
+  SELECTED_FOR_TRAINING: 'Selected For Training',
+  TRAINING_IN_PROGRESS: 'Training In Progress',
+  TRAINING_COMPLETED: 'Training Completed',
+  REJECTED: 'Rejected',
+  READY_TO_JOIN: 'Ready To Join',
+  JOINED: 'Joined',
+} as const;
+
 export const APPLICATION_STATUSES = [
-  'Pending',
-  'Under Review',
-  'Shortlisted',
-  'Rejected',
-  'Round1Completed',
+  APPLICATION_STATUS.APPLIED,
+  APPLICATION_STATUS.INTERVIEW_SCHEDULED,
+  APPLICATION_STATUS.SELECTED_FOR_TRAINING,
+  APPLICATION_STATUS.TRAINING_IN_PROGRESS,
+  APPLICATION_STATUS.TRAINING_COMPLETED,
+  APPLICATION_STATUS.REJECTED,
+  APPLICATION_STATUS.READY_TO_JOIN,
+  APPLICATION_STATUS.JOINED,
 ] as const;
 export type ApplicationStatus = (typeof APPLICATION_STATUSES)[number];
 
@@ -52,6 +66,7 @@ export const EMAIL_TEMPLATES = [
   'interview_call',
   'rejection',
   'round_completion',
+  'offer_letter',
 ] as const;
 export type EmailTemplate = (typeof EMAIL_TEMPLATES)[number];
 
@@ -60,6 +75,7 @@ export const EMAIL_TEMPLATE_LABELS: Record<EmailTemplate, string> = {
   interview_call: 'Interview Call Email',
   rejection: 'Rejection Email',
   round_completion: 'Round Completion Email',
+  offer_letter: 'Offer Letter Email',
 };
 
 // ---------------------------------------------------------------------------
@@ -85,6 +101,10 @@ export const AUDIT_ACTIONS = [
   'REPORT_EXPORTED',
   'AUTH_LOGIN',
   'AUTH_LOGOUT',
+  'INTERVIEW_SCHEDULED',
+  'INTERVIEW_COMPLETED',
+  'READY_TO_JOIN',
+  'OFFER_LETTER_SENT',
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 
@@ -98,6 +118,10 @@ export const NOTIFICATION_TYPES = [
   'round',
   'email',
   'system',
+  'interview_scheduled',
+  'interview_completed',
+  'ready_to_join',
+  'offer_letter_sent',
 ] as const;
 export type NotificationType = (typeof NOTIFICATION_TYPES)[number];
 

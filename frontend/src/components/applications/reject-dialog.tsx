@@ -109,7 +109,7 @@ export function RejectDialog({
           </div>
 
           {isSingle ? (
-            <label className="flex cursor-pointer items-start gap-2.5 rounded-lg border border-border bg-muted/40 p-3">
+            <label className="flex cursor-pointer items-start gap-2.5 rounded-[var(--radius)] border border-border bg-muted/40 p-3">
               <Checkbox
                 checked={notifyStudent}
                 onCheckedChange={(v) => setNotifyStudent(v === true)}

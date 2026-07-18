@@ -38,6 +38,11 @@ export async function close(req: Request, res: Response) {
   return ok(res, ad, 'Advertisement closed');
 }
 
+export async function publish(req: Request, res: Response) {
+  const ad = await svc.publishAdvertisement(actorFrom(req), req.params.id);
+  return ok(res, ad, 'Advertisement published');
+}
+
 export async function archive(req: Request, res: Response) {
   const ad = await svc.archiveAdvertisement(actorFrom(req), req.params.id);
   return ok(res, ad, 'Advertisement archived');

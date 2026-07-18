@@ -39,11 +39,15 @@ export default function LoginPage() {
   };
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-gradient-to-b from-slate-50 to-slate-100 px-4">
+    <main className="flex min-h-screen items-center justify-center bg-gradient-to-b from-background to-muted/30 px-4">
       <div className="w-full max-w-sm">
         <div className="mb-8 flex flex-col items-center gap-3 text-center">
-          <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-primary text-primary-foreground">
-            <GraduationCap className="h-6 w-6" aria-hidden="true" />
+          <div className="flex h-24 w-full items-center justify-center p-1">
+            <img
+              src="/Parul University.svg"
+              alt="Parul University Logo"
+              className="h-20 w-auto object-contain"
+            />
           </div>
           <div>
             <h1 className="text-xl font-semibold tracking-tight">Internship Cell Portal</h1>
@@ -53,13 +57,13 @@ export default function LoginPage() {
 
         <form
           onSubmit={handleSubmit(onSubmit)}
-          className="space-y-4 rounded-xl border border-border bg-card p-6 shadow-sm"
+          className="space-y-4 rounded-[var(--radius)] border border-border bg-card p-6 shadow-sm"
           noValidate
         >
           {errors.root ? (
             <div
               role="alert"
-              className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 ring-1 ring-red-200"
+              className="rounded-[var(--radius)] bg-destructive/10 px-3 py-2 text-sm text-destructive ring-1 ring-destructive/20"
             >
               {errors.root.message}
             </div>

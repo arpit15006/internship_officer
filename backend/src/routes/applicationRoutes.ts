@@ -7,6 +7,8 @@ import {
   rejectSchema,
   roundCompleteSchema,
   shortlistSchema,
+  interviewCompleteSchema,
+  readyToJoinSchema,
 } from '@icmp/shared';
 import * as ctrl from '../controllers/applicationController';
 import * as resume from '../controllers/resumeController';
@@ -34,6 +36,18 @@ router.post(
   validate(paramsWithId, 'params'),
   validate(rejectSchema),
   asyncHandler(ctrl.reject),
+);
+router.post(
+  '/:id/interview-complete',
+  validate(paramsWithId, 'params'),
+  validate(interviewCompleteSchema),
+  asyncHandler(ctrl.interviewComplete),
+);
+router.post(
+  '/:id/ready-to-join',
+  validate(paramsWithId, 'params'),
+  validate(readyToJoinSchema),
+  asyncHandler(ctrl.readyToJoin),
 );
 router.post(
   '/:id/round-complete',

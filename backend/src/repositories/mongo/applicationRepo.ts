@@ -54,7 +54,57 @@ function studentFor(
 
 async function enrich(apps: Record<string, unknown>[]): Promise<Application[]> {
   const students = await loadStudents(apps);
-  return apps.map((a) => toApplication(a, studentFor(a, students)));
+  
+  const appIds = apps.map((a) => String(a.id || a.applicationId || '')).filter(Boolean);
+  const studentIds = apps.map((a) => String(a.enrollmentNumber || a.studentId || a.userId || '')).filter(Boolean);
+  
+  const db = mongoose.connection.db;
+  const trainings = db && (appIds.length > 0 || studentIds.length > 0)
+    ? await db.collection('trainings').find({
+        $or: [
+          { applicationId: { $in: appIds } },
+          { studentId: { $in: studentIds } },
+        ]
+      }).toArray()
+    : [];
+    
+  const trainingMap = new Map<string, any>();
+  for (const t of trainings) {
+    if (t.applicationId) trainingMap.set(String(t.applicationId), t);
+    if (t.studentId) trainingMap.set(String(t.studentId), t);
+  }
+
+  return apps.map((a) => {
+    const app = toApplication(a, studentFor(a, students));
+    const t = trainingMap.get(app.id) || trainingMap.get(app.enrollmentNumber);
+    if (t) {
+      app.trainingId = t.trainingId || String(t._id);
+      app.trainingRecord = {
+        trainingId: t.trainingId || String(t._id),
+        mentorName: t.mentorName || '',
+        mentorContact: t.mentorContact || '',
+        startDate: t.startDate ? new Date(t.startDate).toISOString() : '',
+        endDate: t.endDate ? new Date(t.endDate).toISOString() : '',
+        duration: t.duration || 0,
+        status: t.status || t.trainingStatus || '',
+        feedback: t.feedback || t.remarks || '',
+        attendance: t.attendance || t.attendancePercentage || 100,
+        performance: t.performance || '',
+        remarks: t.remarks || '',
+        recommendation: t.recommendation || '',
+      };
+      
+      if (app.status === 'Selected For Training') {
+        const trainStatus = String(t.status || t.trainingStatus || '').toUpperCase();
+        if (trainStatus === 'COMPLETED') {
+          app.status = 'Training Completed';
+        } else {
+          app.status = 'Training In Progress';
+        }
+      }
+    }
+    return app;
+  });
 }
 
 export const mongoApplicationRepo: ApplicationRepository = {

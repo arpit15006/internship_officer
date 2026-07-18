@@ -18,6 +18,7 @@ import {
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { DatePicker } from "@/components/ui/date-picker";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -78,7 +79,17 @@ export function RoundDialog({
           <div className="grid grid-cols-2 gap-4">
             <div className="space-y-1.5">
               <Label htmlFor="date">Date *</Label>
-              <Input id="date" type="date" aria-invalid={!!errors.date} {...register("date")} />
+              <Controller
+                control={control}
+                name="date"
+                render={({ field }) => (
+                  <DatePicker
+                    value={field.value || ""}
+                    onChange={field.onChange}
+                    placeholder="Select date…"
+                  />
+                )}
+              />
               {errors.date ? <p className="text-xs text-destructive">{errors.date.message}</p> : null}
             </div>
             <div className="space-y-1.5">
@@ -109,7 +120,7 @@ export function RoundDialog({
             control={control}
             name="notifyStudent"
             render={({ field }) => (
-              <label className="flex cursor-pointer items-start gap-2.5 rounded-lg border border-border bg-muted/40 p-3">
+              <label className="flex cursor-pointer items-start gap-2.5 rounded-[var(--radius)] border border-border bg-muted/40 p-3">
                 <Checkbox
                   checked={field.value}
                   onCheckedChange={(v) => field.onChange(v === true)}

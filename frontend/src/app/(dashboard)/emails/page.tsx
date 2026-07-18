@@ -25,6 +25,13 @@ import { PageHeader } from "@/components/page-header";
 import { StatusBadge } from "@/components/status-badge";
 import { EmptyState } from "@/components/empty-state";
 import { Button } from "@/components/ui/button";
+import {
+  Pagination,
+  PaginationContent,
+  PaginationItem,
+  PaginationNext,
+  PaginationPrevious,
+} from "@/components/ui/pagination";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card } from "@/components/ui/card";
@@ -53,6 +60,7 @@ const TEMPLATE_META: Record<
   interview_call: { icon: CalendarCheck, description: "Invite a candidate to the interview." },
   rejection: { icon: XCircle, description: "Politely inform a candidate they weren't selected." },
   round_completion: { icon: CheckCircle2, description: "Confirm a candidate completed Round 1." },
+  offer_letter: { icon: Mail, description: "Send formal offer letter with joining instructions." },
 };
 
 // ---------------------------------------------------------------------------
@@ -87,7 +95,7 @@ function RecipientPicker({
       <Label>Recipient</Label>
 
       {selected ? (
-        <div className="flex items-center gap-3 rounded-lg border border-border bg-muted/40 p-3">
+        <div className="flex items-center gap-3 rounded-[var(--radius)] border border-border bg-muted/40 p-3">
           <Avatar className="h-10 w-10">
             <AvatarFallback className="bg-primary text-sm text-primary-foreground">
               {initials(selected.studentName)}
@@ -121,7 +129,7 @@ function RecipientPicker({
             onFocus={() => setOpen(true)}
           />
           {open && (search || results.length > 0) ? (
-            <div className="absolute z-20 mt-1 max-h-72 w-full overflow-y-auto rounded-lg border border-border bg-popover p-1 shadow-lg">
+            <div className="absolute z-20 mt-1 max-h-72 w-full overflow-y-auto rounded-[var(--radius)] border border-border bg-popover p-1 shadow-lg">
               {isFetching && results.length === 0 ? (
                 <p className="px-3 py-6 text-center text-sm text-muted-foreground">Searching…</p>
               ) : results.length === 0 ? (
@@ -131,7 +139,7 @@ function RecipientPicker({
                   <button
                     key={a.id}
                     onClick={() => { onChange(a.id); setOpen(false); }}
-                    className="flex w-full cursor-pointer items-center gap-2.5 rounded-md px-2 py-2 text-left transition-colors hover:bg-muted"
+                    className="flex w-full cursor-pointer items-center gap-2.5 rounded-[var(--radius)] px-2 py-2 text-left transition-colors hover:bg-muted"
                   >
                     <Avatar className="h-7 w-7">
                       <AvatarFallback className="bg-muted text-[10px] text-muted-foreground">
@@ -167,9 +175,9 @@ function TemplatePicker({
   onChange: (t: EmailTemplate) => void;
 }) {
   return (
-    <div className="space-y-2">
-      <Label>Template</Label>
-      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+    <div className="space-y-2.5">
+      <Label className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">Select Template</Label>
+      <div className="flex flex-col gap-2">
         {EMAIL_TEMPLATES.map((t) => {
           const meta = TEMPLATE_META[t];
           const Icon = meta.icon;
@@ -177,28 +185,36 @@ function TemplatePicker({
           return (
             <button
               key={t}
+              type="button"
               onClick={() => onChange(t)}
               className={cn(
-                "flex cursor-pointer items-start gap-2.5 rounded-lg border p-3 text-left transition-colors",
+                "flex cursor-pointer items-center gap-3 rounded-[var(--radius)] border p-3 text-left transition-all duration-200 outline-none w-full",
                 active
-                  ? "border-primary bg-accent/50 ring-1 ring-primary"
-                  : "border-border hover:bg-muted",
+                  ? "border-primary bg-primary/5 ring-1 ring-primary shadow-xs"
+                  : "border-border hover:bg-muted/50 hover:border-muted-foreground/30",
               )}
             >
               <div
                 className={cn(
-                  "flex h-8 w-8 shrink-0 items-center justify-center rounded-md",
+                  "flex h-8 w-8 shrink-0 items-center justify-center rounded-[var(--radius)] transition-colors",
                   active ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground",
                 )}
               >
                 <Icon className="h-4 w-4" />
               </div>
-              <div className="min-w-0 flex-1">
-                <p className="flex items-center gap-1 text-sm font-medium text-foreground">
+              <div className="min-w-0 flex-1 space-y-0.5">
+                <p className="text-xs font-semibold text-foreground">
                   {EMAIL_TEMPLATE_LABELS[t]}
-                  {active ? <Check className="h-3.5 w-3.5 text-primary" /> : null}
                 </p>
-                <p className="text-xs text-muted-foreground">{meta.description}</p>
+                <p className="text-[11px] text-muted-foreground leading-tight">{meta.description}</p>
+              </div>
+              <div className={cn(
+                "flex h-4 w-4 shrink-0 items-center justify-center rounded-full border transition-all",
+                active ? "border-primary" : "border-muted-foreground/30"
+              )}>
+                {active ? (
+                  <div className="h-2 w-2 rounded-full bg-primary" />
+                ) : null}
               </div>
             </button>
           );
@@ -300,10 +316,10 @@ function Composer({ initialApplicationId }: { initialApplicationId: string }) {
           <iframe
             title="Email preview"
             srcDoc={preview.html}
-            className="h-[520px] w-full flex-1 rounded-lg border border-border bg-white"
+            className="h-[520px] w-full flex-1 rounded-[var(--radius)] border border-border bg-white"
           />
         ) : (
-          <div className="flex h-[520px] flex-1 flex-col items-center justify-center gap-3 rounded-lg border border-dashed border-border text-center">
+          <div className="flex h-[520px] flex-1 flex-col items-center justify-center gap-3 rounded-[var(--radius)] border border-dashed border-border text-center">
             <div className="flex h-12 w-12 items-center justify-center rounded-full bg-muted">
               <Mail className="h-6 w-6 text-muted-foreground" />
             </div>
@@ -366,8 +382,8 @@ function Logs() {
                     <Badge
                       className={
                         log.deliveryStatus === "sent"
-                          ? "bg-emerald-50 text-emerald-700"
-                          : "bg-red-50 text-red-700"
+                          ? "bg-success/10 text-success border-transparent"
+                          : "bg-destructive/10 text-destructive border-transparent"
                       }
                       variant="secondary"
                     >
@@ -388,9 +404,34 @@ function Logs() {
         </Table>
       </div>
       {data && data.totalPages > 1 ? (
-        <div className="flex justify-end gap-2 p-3">
-          <Button size="sm" variant="outline" className="cursor-pointer" disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>Prev</Button>
-          <Button size="sm" variant="outline" className="cursor-pointer" disabled={page >= data.totalPages} onClick={() => setPage((p) => p + 1)}>Next</Button>
+        <div className="flex items-center justify-between gap-4 p-3 border-t border-border">
+          <p className="text-sm text-muted-foreground">
+            Page {page} of {data.totalPages}
+          </p>
+          <Pagination className="mx-0 w-auto">
+            <PaginationContent>
+              <PaginationItem>
+                <PaginationPrevious
+                  href="#"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    if (page > 1) setPage((p) => p - 1);
+                  }}
+                  className={page <= 1 ? "pointer-events-none opacity-50" : "cursor-pointer"}
+                />
+              </PaginationItem>
+              <PaginationItem>
+                <PaginationNext
+                  href="#"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    if (page < data.totalPages) setPage((p) => p + 1);
+                  }}
+                  className={page >= data.totalPages ? "pointer-events-none opacity-50" : "cursor-pointer"}
+                />
+              </PaginationItem>
+            </PaginationContent>
+          </Pagination>
         </div>
       ) : null}
     </Card>

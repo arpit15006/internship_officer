@@ -20,6 +20,7 @@ router.patch(
   validate(updateAdvertisementSchema),
   asyncHandler(ctrl.update),
 );
+router.post('/:id/publish', validate(paramsWithId, 'params'), asyncHandler(ctrl.publish));
 router.post('/:id/close', validate(paramsWithId, 'params'), asyncHandler(ctrl.close));
 router.post('/:id/archive', validate(paramsWithId, 'params'), asyncHandler(ctrl.archive));
 router.delete('/:id', validate(paramsWithId, 'params'), asyncHandler(ctrl.remove));

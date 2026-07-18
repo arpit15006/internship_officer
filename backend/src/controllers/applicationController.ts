@@ -6,6 +6,8 @@ import type {
   RejectInput,
   RoundCompleteInput,
   ShortlistInput,
+  InterviewCompleteInput,
+  ReadyToJoinInput,
 } from '@icmp/shared';
 import * as svc from '../services/applicationService';
 import { actorFrom } from '../middleware/auth';
@@ -23,18 +25,31 @@ export async function getOne(req: Request, res: Response) {
 }
 
 export async function shortlist(req: Request, res: Response) {
-  const body = req.body as ShortlistInput;
-  const app = await svc.shortlistApplication(actorFrom(req), req.params.id, {
-    note: body.note,
-    notifyStudent: body.notifyStudent,
-    forwardToCoordinator: body.forwardToCoordinator,
-  });
-  return ok(res, app, 'Application shortlisted');
+  const app = await svc.shortlistApplication(actorFrom(req), req.params.id, req.body as ShortlistInput);
+  return ok(res, app, 'Interview scheduled');
 }
 
 export async function reject(req: Request, res: Response) {
   const app = await svc.rejectApplication(actorFrom(req), req.params.id, req.body as RejectInput);
   return ok(res, app, 'Application rejected');
+}
+
+export async function interviewComplete(req: Request, res: Response) {
+  const app = await svc.completeInterview(
+    actorFrom(req),
+    req.params.id,
+    req.body as InterviewCompleteInput,
+  );
+  return ok(res, app, 'Interview marked complete');
+}
+
+export async function readyToJoin(req: Request, res: Response) {
+  const app = await svc.readyToJoinApplication(
+    actorFrom(req),
+    req.params.id,
+    req.body as ReadyToJoinInput,
+  );
+  return ok(res, app, 'Candidate marked Ready To Join');
 }
 
 export async function roundComplete(req: Request, res: Response) {

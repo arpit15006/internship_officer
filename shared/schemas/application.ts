@@ -24,13 +24,14 @@ export const applicationQuerySchema = paginationQuery.extend({
 });
 export type ApplicationQuery = z.infer<typeof applicationQuerySchema>;
 
-/** Shortlist a single application — optional note + opt-in notifications. */
+/** Shortlist a single application — captures interview details & notifications. */
 export const shortlistSchema = z.object({
-  note: longText(1000).optional().default(''),
-  // When true, automatically email the student the "shortlist" template.
-  notifyStudent: z.boolean().optional().default(false),
-  // When true, forward/notify the coordinator authority by email.
-  forwardToCoordinator: z.boolean().optional().default(false),
+  interviewDate: isoDate,
+  interviewTime: timeString,
+  venue: requiredText('Venue', 1, 200),
+  remarks: longText(2000).optional().default(''),
+  notifyStudent: z.boolean().optional().default(true),
+  forwardToCoordinator: z.boolean().optional().default(true),
 });
 export type ShortlistInput = z.infer<typeof shortlistSchema>;
 
@@ -40,19 +41,36 @@ export const rejectSchema = z.object({
     required_error: 'A rejection reason is required',
   }),
   detail: longText(1000).optional().default(''),
-  // When true, automatically email the student the "rejection" template.
-  notifyStudent: z.boolean().optional().default(false),
+  notifyStudent: z.boolean().optional().default(true),
 });
 export type RejectInput = z.infer<typeof rejectSchema>;
 
-/** Round 1 completion — date/time/venue/contact person/remarks. */
+/** Complete interview — result, remarks, recommendation, decision. */
+export const interviewCompleteSchema = z.object({
+  result: requiredText('Interview Result', 1, 100),
+  remarks: longText(2000).optional().default(''),
+  recommendation: requiredText('Recommendation', 1, 500),
+  decision: requiredText('Decision', 1, 100),
+});
+export type InterviewCompleteInput = z.infer<typeof interviewCompleteSchema>;
+
+/** Ready to Join — start date, time, venue, instructions, offer notes. */
+export const readyToJoinSchema = z.object({
+  startDate: isoDate,
+  joiningTime: timeString,
+  reportingVenue: requiredText('Reporting Venue', 1, 200),
+  reportingInstructions: requiredText('Reporting Instructions', 1, 2000),
+  offerLetterNotes: requiredText('Offer Letter Notes', 1, 2000),
+});
+export type ReadyToJoinInput = z.infer<typeof readyToJoinSchema>;
+
+/** Round 1 completion — date/time/venue/contact person/remarks (Legacy). */
 export const roundCompleteSchema = z.object({
   date: isoDate,
   time: timeString,
   venue: requiredText('Venue', 1, 200),
   contactPerson: requiredText('Contact person', 1, 200),
   remarks: requiredText('Remarks', 1, 2000),
-  // When true, automatically email the student the "round_completion" template.
   notifyStudent: z.boolean().optional().default(false),
 });
 export type RoundCompleteInput = z.infer<typeof roundCompleteSchema>;

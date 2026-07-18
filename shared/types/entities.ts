@@ -82,13 +82,97 @@ export interface ResumeRef {
   uploadedAt: string;
 }
 
+export interface TimelineMetadata {
+  interview?: {
+    date: string;
+    time: string;
+    venue: string;
+    remarks?: string;
+  };
+  interviewResult?: {
+    result: string;
+    remarks?: string;
+    recommendation?: string;
+    decision?: string;
+  };
+  training?: {
+    trainingId: string;
+    status: string;
+    feedback?: string;
+    attendance?: number;
+    performance?: string;
+    remarks?: string;
+    recommendation?: string;
+  };
+  joining?: {
+    startDate: string;
+    joiningTime: string;
+    reportingVenue: string;
+    reportingInstructions: string;
+    offerLetterNotes?: string;
+  };
+  offerLetter?: {
+    sentAt: string;
+    emailId: string;
+  };
+  rejection?: {
+    reason: string;
+    detail?: string;
+  };
+}
+
 export interface TimelineEntry {
   id: string;
   at: string; // ISO
-  type: string; // e.g. 'applied' | 'shortlisted' | 'rejected' | 'round1'
+  type: string; // e.g. 'applied' | 'interview_scheduled' | 'selected_for_training' | 'training_in_progress' | 'training_completed' | 'ready_to_join' | 'offer_letter_sent' | 'joined' | 'rejected'
   title: string;
   description: string;
   by: string; // user id or 'system'
+  role?: string;
+  remarks?: string;
+  previousStatus?: string;
+  currentStatus?: string;
+  metadata?: TimelineMetadata;
+}
+
+export interface InterviewDetails {
+  date: string;
+  time: string;
+  venue: string;
+  remarks: string;
+}
+
+export interface InterviewResultInfo {
+  result: string;
+  remarks: string;
+  recommendation: string;
+  decision: string;
+  completedAt: string;
+  completedBy: string;
+}
+
+export interface JoiningDetails {
+  startDate: string;
+  joiningTime: string;
+  reportingVenue: string;
+  reportingInstructions: string;
+  offerLetterNotes: string;
+  offerLetterSentAt?: string;
+}
+
+export interface TrainingRecordInfo {
+  trainingId: string;
+  mentorName: string;
+  mentorContact: string;
+  startDate: string;
+  endDate: string;
+  duration: number;
+  status: string;
+  feedback: string;
+  attendance: number; // percentage
+  performance: string;
+  remarks: string;
+  recommendation: string;
 }
 
 export interface RoundOneResult {
@@ -102,7 +186,7 @@ export interface RoundOneResult {
 }
 
 export interface RejectionInfo {
-  reason: RejectionReason;
+  reason: string;
   detail: string;
   rejectedAt: string;
   rejectedBy: string;
@@ -126,6 +210,14 @@ export interface Application extends BaseEntity {
   timeline: TimelineEntry[];
   rejection: RejectionInfo | null;
   roundOne: RoundOneResult | null;
+  
+  // References & Workflow Fields
+  trainingId: string | null;
+  assignedCellId: string | null;
+  interviewDetails: InterviewDetails | null;
+  interviewResult: InterviewResultInfo | null;
+  joiningDetails: JoiningDetails | null;
+  trainingRecord?: TrainingRecordInfo | null; // In-memory overlay only
 }
 
 // ---------------------------------------------------------------------------

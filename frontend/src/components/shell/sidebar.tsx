@@ -11,10 +11,12 @@ export function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
 
   return (
     <div className="flex h-full flex-col">
-      <div className="flex h-16 items-center gap-2.5 border-b border-border px-5">
-        <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary text-primary-foreground">
-          <GraduationCap className="h-5 w-5" aria-hidden="true" />
-        </div>
+      <div className="flex h-16 items-center gap-3 border-b border-border px-5">
+        <img
+          src="/Parul University.svg"
+          alt="Parul University Logo"
+          className="h-10 w-auto object-contain shrink-0"
+        />
         <div className="leading-tight">
           <p className="text-sm font-semibold text-foreground">Internship Cell</p>
           <p className="text-xs text-muted-foreground">Management Portal</p>

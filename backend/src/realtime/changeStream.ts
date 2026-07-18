@@ -21,6 +21,7 @@ const WATCHED = new Set([
   'securityEvents', 'securityLogs',
   'cells', 'internshipCells', 'tecCells',
   'departments', 'department',
+  'trainings', 'training',
 ]);
 
 const RESOURCE: Record<string, string> = {
@@ -54,6 +55,9 @@ const RESOURCE: Record<string, string> = {
   
   departments: 'departments',
   department: 'departments',
+
+  trainings: 'applications',
+  training: 'applications',
 };
 
 let started = false;
@@ -74,7 +78,7 @@ export function startChangeStream(): void {
       operationType?: string;
       ns?: { coll?: string };
       documentKey?: { _id?: unknown };
-      fullDocument?: { id?: string };
+      fullDocument?: { id?: string; applicationId?: string };
     };
     const coll = c.ns?.coll;
     if (!coll || !WATCHED.has(coll)) return;
@@ -84,9 +88,19 @@ export function startChangeStream(): void {
       action: c.operationType ?? 'update',
       id: c.fullDocument?.id ?? (c.documentKey?._id ? String(c.documentKey._id) : undefined),
     });
-    // Any application/advertisement change also affects the dashboard metrics.
-    if (coll === 'applications' || coll === 'advertisements') {
+    
+    // Any application/advertisement/training change also affects the dashboard metrics.
+    if (coll === 'applications' || coll === 'advertisements' || coll === 'trainings' || coll === 'training') {
       emitChange({ resource: 'dashboard', action: c.operationType ?? 'update' });
+      
+      // If a training record is updated, also emit change event for its parent application!
+      if (coll === 'trainings' || coll === 'training') {
+        const fullDoc = c.fullDocument as any;
+        const appId = fullDoc?.applicationId || fullDoc?.id || '';
+        if (appId) {
+          emitChange({ resource: 'applications', action: 'update', id: appId });
+        }
+      }
     }
   });
 

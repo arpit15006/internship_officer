@@ -9,8 +9,14 @@ import { ADVERTISEMENT_STATUSES, DEPARTMENTS, type AdvertisementStatus } from "@
 import { PageHeader } from "@/components/page-header";
 import { StatusBadge } from "@/components/status-badge";
 import { EmptyState } from "@/components/empty-state";
-import { PaginationBar } from "@/components/pagination-bar";
 import { ConfirmDialog } from "@/components/confirm-dialog";
+import {
+  Pagination,
+  PaginationContent,
+  PaginationItem,
+  PaginationNext,
+  PaginationPrevious,
+} from "@/components/ui/pagination";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card } from "@/components/ui/card";
@@ -221,12 +227,35 @@ export default function AdvertisementsPage() {
       </Card>
 
       {data && data.totalPages > 1 ? (
-        <PaginationBar
-          page={data.page}
-          totalPages={data.totalPages}
-          total={data.total}
-          onPageChange={setPage}
-        />
+        <div className="flex items-center justify-between gap-4 px-1 py-2">
+          <p className="text-sm text-muted-foreground">
+            {data.total} record{data.total === 1 ? "" : "s"} · Page {data.page} of {data.totalPages}
+          </p>
+          <Pagination className="mx-0 w-auto">
+            <PaginationContent>
+              <PaginationItem>
+                <PaginationPrevious
+                  href="#"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    if (data.page > 1) setPage(data.page - 1);
+                  }}
+                  className={data.page <= 1 ? "pointer-events-none opacity-50" : "cursor-pointer"}
+                />
+              </PaginationItem>
+              <PaginationItem>
+                <PaginationNext
+                  href="#"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    if (data.page < data.totalPages) setPage(data.page + 1);
+                  }}
+                  className={data.page >= data.totalPages ? "pointer-events-none opacity-50" : "cursor-pointer"}
+                />
+              </PaginationItem>
+            </PaginationContent>
+          </Pagination>
+        </div>
       ) : null}
 
       <ConfirmDialog

@@ -1,10 +1,15 @@
-import type {
-  Application,
-  ApplicationQuery,
-  AuditLog,
-  RejectInput,
-  RoundCompleteInput,
+import {
+  APPLICATION_STATUS,
+  type Application,
+  type ApplicationQuery,
+  type AuditLog,
+  type RejectInput,
+  type RoundCompleteInput,
+  type ShortlistInput,
+  type InterviewCompleteInput,
+  type ReadyToJoinInput,
 } from '@icmp/shared';
+import mongoose from 'mongoose';
 import { repos } from '../repositories';
 import { makeId, nowIso } from '../utils/ids';
 import { sanitizeText } from '../utils/sanitize';
@@ -34,6 +39,11 @@ function timelineEntry(
   title: string,
   description: string,
   by: string,
+  role?: string,
+  remarks?: string,
+  previousStatus?: string,
+  currentStatus?: string,
+  metadata?: any,
 ) {
   return {
     id: makeId('tl'),
@@ -42,57 +52,75 @@ function timelineEntry(
     title,
     description,
     by,
+    role: role || 'system',
+    remarks: remarks || '',
+    previousStatus: previousStatus || '',
+    currentStatus: currentStatus || '',
+    metadata: metadata || {},
   };
 }
 
-// --- Shortlist ----------------------------------------------------------------
-interface ShortlistOptions {
-  note?: string;
-  notifyStudent?: boolean;
-  forwardToCoordinator?: boolean;
-}
-
+// --- Shortlist / Schedule Interview -------------------------------------------
 export async function shortlistApplication(
   actor: ActorContext,
   id: string,
-  options: ShortlistOptions = {},
+  input: ShortlistInput,
 ): Promise<Application> {
-  const { note = '', notifyStudent = false, forwardToCoordinator: forward = false } = options;
   const app = await repos.applications.findById(id);
   if (!app) throw new NotFoundError('Application');
-  if (app.status === 'Shortlisted') return app; // idempotent
+  
+  if (app.status === APPLICATION_STATUS.INTERVIEW_SCHEDULED) return app;
+
+  if (app.status !== APPLICATION_STATUS.APPLIED) {
+    throw new AppError('Only applications in Applied status can be scheduled for interviews', 400);
+  }
+
+  const interviewDetails = {
+    date: input.interviewDate,
+    time: input.interviewTime,
+    venue: sanitizeText(input.venue),
+    remarks: sanitizeText(input.remarks || ''),
+  };
 
   const entry = timelineEntry(
-    'shortlisted',
-    'Shortlisted',
-    note ? sanitizeText(note) : 'Application shortlisted for the next round.',
+    'interview_scheduled',
+    'Interview Scheduled',
+    `Scheduled on ${input.interviewDate} ${input.interviewTime} at ${interviewDetails.venue}.`,
     actor.userId,
+    actor.role,
+    interviewDetails.remarks,
+    app.status,
+    APPLICATION_STATUS.INTERVIEW_SCHEDULED,
+    { interview: interviewDetails }
   );
+
   const updated = await repos.applications.update(id, {
-    status: 'Shortlisted',
+    status: APPLICATION_STATUS.INTERVIEW_SCHEDULED,
+    interviewDetails,
     timeline: [...app.timeline, entry],
   });
   if (!updated) throw new NotFoundError('Application');
 
   await recordAudit({
     actor,
-    action: 'APPLICATION_SHORTLISTED',
+    action: 'INTERVIEW_SCHEDULED',
     entity: 'application',
     entityId: id,
     previousValue: { status: app.status },
-    newValue: { status: 'Shortlisted' },
+    newValue: { status: APPLICATION_STATUS.INTERVIEW_SCHEDULED, interviewDetails },
   });
+
   await notify({
-    title: 'Student shortlisted',
-    message: `${updated.studentName} was shortlisted.`,
-    type: 'shortlist',
+    title: 'Interview Scheduled',
+    message: `Interview scheduled for ${updated.studentName}.`,
+    type: 'interview_scheduled',
     entityId: id,
     link: `/applications/${id}`,
   });
 
-  // Auto-emails (opt-in) — forward to the coordinator authority and/or notify the student.
-  if (forward) await forwardToCoordinator(actor, updated);
-  if (notifyStudent) await autoNotifyStudent(actor, updated, 'shortlist');
+  if (input.notifyStudent) {
+    await autoNotifyStudent(actor, updated, 'interview_call');
+  }
 
   return updated;
 }
@@ -106,6 +134,8 @@ export async function rejectApplication(
   const app = await repos.applications.findById(id);
   if (!app) throw new NotFoundError('Application');
 
+  if (app.status === APPLICATION_STATUS.REJECTED) return app;
+
   const detail = sanitizeText(input.detail ?? '');
   const rejection = {
     reason: input.reason,
@@ -118,9 +148,14 @@ export async function rejectApplication(
     'Rejected',
     `Reason: ${input.reason}${detail ? ` — ${detail}` : ''}`,
     actor.userId,
+    actor.role,
+    detail,
+    app.status,
+    APPLICATION_STATUS.REJECTED,
+    { rejection: { reason: input.reason, detail } }
   );
   const updated = await repos.applications.update(id, {
-    status: 'Rejected',
+    status: APPLICATION_STATUS.REJECTED,
     rejection,
     timeline: [...app.timeline, entry],
   });
@@ -132,7 +167,7 @@ export async function rejectApplication(
     entity: 'application',
     entityId: id,
     previousValue: { status: app.status },
-    newValue: { status: 'Rejected', rejection },
+    newValue: { status: APPLICATION_STATUS.REJECTED, rejection },
   });
   await notify({
     title: 'Student rejected',
@@ -147,74 +182,215 @@ export async function rejectApplication(
   return updated;
 }
 
-// --- Round 1 completion -------------------------------------------------------
-export async function completeRound1(
+// --- Complete Interview -------------------------------------------------------
+export async function completeInterview(
   actor: ActorContext,
   id: string,
-  input: RoundCompleteInput,
+  input: InterviewCompleteInput,
 ): Promise<Application> {
   const app = await repos.applications.findById(id);
   if (!app) throw new NotFoundError('Application');
-  if (app.status !== 'Shortlisted' && app.status !== 'Round1Completed') {
-    throw new AppError(
-      'Only shortlisted applications can be marked as Round 1 completed',
-      400,
-    );
+
+  if (app.status === APPLICATION_STATUS.SELECTED_FOR_TRAINING) return app;
+
+  if (app.status !== APPLICATION_STATUS.INTERVIEW_SCHEDULED) {
+    throw new AppError('Only applications with scheduled interviews can be completed', 400);
   }
 
-  const roundOne = {
-    date: input.date,
-    time: input.time,
-    venue: sanitizeText(input.venue),
-    contactPerson: sanitizeText(input.contactPerson),
-    remarks: sanitizeText(input.remarks),
+  const db = mongoose.connection.db;
+  const cell = db ? await db.collection('cells').findOne({
+    $or: [
+      { officerId: actor.userId },
+      { loginId: actor.email || '' },
+      { coordinatorName: actor.userName }
+    ]
+  }) : null;
+  const assignedCellId = cell ? String(cell.id || cell._id) : null;
+
+  const interviewResult = {
+    result: sanitizeText(input.result),
+    remarks: sanitizeText(input.remarks || ''),
+    recommendation: sanitizeText(input.recommendation),
+    decision: sanitizeText(input.decision),
     completedAt: nowIso(),
     completedBy: actor.userId,
   };
+
   const entry = timelineEntry(
-    'round1',
-    'Round 1 Completed',
-    `Held on ${input.date} ${input.time} at ${roundOne.venue}. Contact: ${roundOne.contactPerson}. ${roundOne.remarks}`,
+    'selected_for_training',
+    'Selected For Training',
+    `Interview Completed. Decision: ${input.decision}.`,
     actor.userId,
+    actor.role,
+    interviewResult.remarks,
+    app.status,
+    APPLICATION_STATUS.SELECTED_FOR_TRAINING,
+    { interviewResult }
   );
+
   const updated = await repos.applications.update(id, {
-    status: 'Round1Completed',
-    roundOne,
+    status: APPLICATION_STATUS.SELECTED_FOR_TRAINING,
+    interviewResult,
+    assignedCellId,
     timeline: [...app.timeline, entry],
   });
   if (!updated) throw new NotFoundError('Application');
 
   await recordAudit({
     actor,
-    action: 'ROUND_COMPLETED',
+    action: 'INTERVIEW_COMPLETED',
     entity: 'application',
     entityId: id,
     previousValue: { status: app.status },
-    newValue: { status: 'Round1Completed', roundOne },
+    newValue: { status: APPLICATION_STATUS.SELECTED_FOR_TRAINING, interviewResult, assignedCellId },
   });
+
   await notify({
-    title: 'Round 1 completed',
-    message: `Round 1 marked complete for ${updated.studentName}.`,
-    type: 'round',
+    title: 'Interview Completed',
+    message: `${updated.studentName} selected for training.`,
+    type: 'interview_completed',
     entityId: id,
     link: `/applications/${id}`,
   });
 
-  if (input.notifyStudent) await autoNotifyStudent(actor, updated, 'round_completion');
+  return updated;
+}
+
+// --- Ready To Join ------------------------------------------------------------
+export async function readyToJoinApplication(
+  actor: ActorContext,
+  id: string,
+  input: ReadyToJoinInput,
+): Promise<Application> {
+  const app = await repos.applications.findById(id);
+  if (!app) throw new NotFoundError('Application');
+
+  if (app.status === APPLICATION_STATUS.READY_TO_JOIN) return app;
+
+  if (app.status !== APPLICATION_STATUS.TRAINING_COMPLETED) {
+    throw new AppError('Only applications that completed training can transition to Ready To Join', 400);
+  }
+
+  if (!app.trainingRecord) {
+    throw new AppError('No training record found for this application', 400);
+  }
+  const tr = app.trainingRecord;
+  if (tr.status.toUpperCase() !== 'COMPLETED') {
+    throw new AppError('Training is not marked COMPLETED', 400);
+  }
+  if (!tr.feedback) {
+    throw new AppError('Training feedback is missing', 400);
+  }
+  if (tr.attendance == null) {
+    throw new AppError('Training attendance rating is missing', 400);
+  }
+  if (!tr.recommendation) {
+    throw new AppError('Training recommendation is missing', 400);
+  }
+
+  const joiningDetails = {
+    startDate: input.startDate,
+    joiningTime: input.joiningTime,
+    reportingVenue: sanitizeText(input.reportingVenue),
+    reportingInstructions: sanitizeText(input.reportingInstructions),
+    offerLetterNotes: sanitizeText(input.offerLetterNotes),
+    offerLetterSentAt: nowIso(),
+  };
+
+  const entry = timelineEntry(
+    'ready_to_join',
+    'Ready To Join',
+    `Joining confirmed on ${input.startDate} at ${joiningDetails.reportingVenue}.`,
+    actor.userId,
+    actor.role,
+    joiningDetails.offerLetterNotes,
+    app.status,
+    APPLICATION_STATUS.READY_TO_JOIN,
+    { joining: joiningDetails }
+  );
+
+  const updated = await repos.applications.update(id, {
+    status: APPLICATION_STATUS.READY_TO_JOIN,
+    joiningDetails,
+    timeline: [...app.timeline, entry],
+  });
+  if (!updated) throw new NotFoundError('Application');
+
+  await recordAudit({
+    actor,
+    action: 'READY_TO_JOIN',
+    entity: 'application',
+    entityId: id,
+    previousValue: { status: app.status },
+    newValue: { status: APPLICATION_STATUS.READY_TO_JOIN, joiningDetails },
+  });
+
+  await notify({
+    title: 'Ready To Join',
+    message: `${updated.studentName} marked Ready To Join.`,
+    type: 'ready_to_join',
+    entityId: id,
+    link: `/applications/${id}`,
+  });
+
+  await autoNotifyStudent(actor, updated, 'offer_letter');
+
+  await recordAudit({
+    actor,
+    action: 'OFFER_LETTER_SENT',
+    entity: 'application',
+    entityId: id,
+    previousValue: null,
+    newValue: { emailTemplate: 'offer_letter', sentAt: nowIso() },
+  });
+
+  await notify({
+    title: 'Offer Letter Sent',
+    message: `Offer letter automatically emailed to ${updated.studentName}.`,
+    type: 'offer_letter_sent',
+    entityId: id,
+    link: `/applications/${id}`,
+  });
 
   return updated;
+}
+
+// --- Legacy Complete Round 1 (fallback support) -----------------------------
+export async function completeRound1(
+  actor: ActorContext,
+  id: string,
+  input: RoundCompleteInput,
+): Promise<Application> {
+  // Translate legacy completeRound1 call to completeInterview call internally
+  return completeInterview(actor, id, {
+    result: 'Pass',
+    remarks: input.remarks,
+    recommendation: 'Completed Round 1',
+    decision: 'Progress to Training',
+  });
 }
 
 // --- Bulk helpers -------------------------------------------------------------
 export async function bulkShortlist(
   actor: ActorContext,
   ids: string[],
-  options: ShortlistOptions = {},
+  options: { note?: string } = {},
 ): Promise<{ updated: number }> {
   let updated = 0;
+  // Calculate a default schedule: 7 days from now at 10:00 AM at cell office
+  const defaultDate = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  const defaultInput: ShortlistInput = {
+    interviewDate: defaultDate,
+    interviewTime: '10:00 AM',
+    venue: 'Internship Cell Office',
+    remarks: options.note || 'Bulk scheduled interview.',
+    notifyStudent: true,
+    forwardToCoordinator: true,
+  };
+  
   for (const id of ids) {
     try {
-      await shortlistApplication(actor, id, options);
+      await shortlistApplication(actor, id, defaultInput);
       updated += 1;
     } catch {
       // skip invalid ids — surface count to the caller

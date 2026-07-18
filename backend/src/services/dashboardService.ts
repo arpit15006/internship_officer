@@ -1,23 +1,34 @@
 import type { DashboardResponse } from '@icmp/shared';
 import { repos } from '../repositories';
+import { AuditLogModel } from '../db/models';
 
 export async function getDashboard(): Promise<DashboardResponse> {
-  const [ads, apps] = await Promise.all([
+  const [ads, apps, auditHistory] = await Promise.all([
     repos.advertisements.all(),
     repos.applications.all(),
+    AuditLogModel.find({}).sort({ timestamp: -1 }).limit(10).lean(),
   ]);
 
   const metrics = {
-    totalAdvertisements: ads.length,
-    activeAdvertisements: ads.filter((a) => a.status === 'Published').length,
-    applicationsReceived: apps.length,
-    shortlistedStudents: apps.filter((a) => a.status === 'Shortlisted').length,
-    rejectedStudents: apps.filter((a) => a.status === 'Rejected').length,
-    round1Completed: apps.filter((a) => a.status === 'Round1Completed').length,
+    applications: apps.length,
+    interviewScheduled: apps.filter((a) => a.status === 'Interview Scheduled').length,
+    selectedForTraining: apps.filter((a) => a.status === 'Selected For Training').length,
+    trainingInProgress: apps.filter((a) => a.status === 'Training In Progress').length,
+    trainingCompleted: apps.filter((a) => a.status === 'Training Completed').length,
+    readyToJoin: apps.filter((a) => a.status === 'Ready To Join').length,
+    offerLettersSent: apps.filter((a) => a.joiningDetails?.offerLetterSentAt).length,
   };
 
-  // Applications per advertisement — top 8 by count.
-  // Label includes the department so duplicate titles are distinguishable.
+  const todayStr = new Date().toISOString().slice(0, 10);
+  const todaysInterviews = apps.filter(
+    (a) => a.status === 'Interview Scheduled' && a.interviewDetails?.date === todayStr
+  );
+  
+  const upcomingInterviews = apps.filter(
+    (a) => a.status === 'Interview Scheduled' && a.interviewDetails?.date >= todayStr
+  ).sort((a, b) => (a.interviewDetails?.date || '').localeCompare(b.interviewDetails?.date || ''));
+
+  // Charts
   const perAd = ads
     .map((ad) => ({
       label: `${ad.title} · ${ad.department}`,
@@ -26,7 +37,6 @@ export async function getDashboard(): Promise<DashboardResponse> {
     .sort((a, b) => b.value - a.value)
     .slice(0, 8);
 
-  // Department distribution of applications.
   const deptMap = new Map<string, number>();
   for (const a of apps) {
     deptMap.set(a.department, (deptMap.get(a.department) ?? 0) + 1);
@@ -35,7 +45,6 @@ export async function getDashboard(): Promise<DashboardResponse> {
     .map(([label, value]) => ({ label, value }))
     .sort((a, b) => b.value - a.value);
 
-  // Status distribution.
   const statusMap = new Map<string, number>();
   for (const a of apps) {
     statusMap.set(a.status, (statusMap.get(a.status) ?? 0) + 1);
@@ -52,5 +61,8 @@ export async function getDashboard(): Promise<DashboardResponse> {
       departmentDistribution,
       statusDistribution,
     },
+    recentActivity: auditHistory as any,
+    todaysInterviews,
+    upcomingInterviews,
   };
 }

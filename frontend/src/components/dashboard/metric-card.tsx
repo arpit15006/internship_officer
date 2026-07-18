@@ -17,12 +17,12 @@ export function MetricCard({
   loading?: boolean;
 }) {
   const tones: Record<string, string> = {
-    default: "bg-slate-100 text-slate-600",
-    indigo: "bg-indigo-50 text-indigo-600",
-    emerald: "bg-emerald-50 text-emerald-600",
-    amber: "bg-amber-50 text-amber-600",
-    red: "bg-red-50 text-red-600",
-    sky: "bg-sky-50 text-sky-600",
+    default: "bg-muted text-muted-foreground",
+    indigo: "bg-info/10 text-info",
+    emerald: "bg-success/10 text-success",
+    amber: "bg-warning/10 text-warning",
+    red: "bg-destructive/10 text-destructive",
+    sky: "bg-info/10 text-info",
   };
 
   return (
@@ -37,7 +37,7 @@ export function MetricCard({
           </p>
         )}
       </div>
-      <div className={cn("flex h-11 w-11 items-center justify-center rounded-lg", tones[tone])}>
+      <div className={cn("flex h-11 w-11 items-center justify-center rounded-[var(--radius)]", tones[tone])}>
         <Icon className="h-5 w-5" aria-hidden="true" />
       </div>
     </Card>

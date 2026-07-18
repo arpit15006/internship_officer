@@ -119,7 +119,19 @@ const resumeSchema = new Schema(
   { _id: false },
 );
 const timelineSchema = new Schema(
-  { id: String, at: String, type: String, title: String, description: String, by: String },
+  {
+    id: String,
+    at: String,
+    type: String,
+    title: String,
+    description: String,
+    by: String,
+    role: String,
+    remarks: String,
+    previousStatus: String,
+    currentStatus: String,
+    metadata: Schema.Types.Mixed,
+  },
   { _id: false },
 );
 const roundOneSchema = new Schema(
@@ -136,6 +148,18 @@ const roundOneSchema = new Schema(
 );
 const rejectionSchema = new Schema(
   { reason: { type: String, enum: REJECTION_REASONS }, detail: String, rejectedAt: String, rejectedBy: String },
+  { _id: false },
+);
+const interviewDetailsSchema = new Schema(
+  { date: String, time: String, venue: String, remarks: String },
+  { _id: false },
+);
+const interviewResultSchema = new Schema(
+  { result: String, remarks: String, recommendation: String, decision: String, completedAt: String, completedBy: String },
+  { _id: false },
+);
+const joiningDetailsSchema = new Schema(
+  { startDate: String, joiningTime: String, reportingVenue: String, reportingInstructions: String, offerLetterNotes: String, offerLetterSentAt: String },
   { _id: false },
 );
 
@@ -165,6 +189,11 @@ const applicationSchema = new Schema(
     timeline: { type: [timelineSchema], default: [] },
     rejection: { type: rejectionSchema, default: null },
     roundOne: { type: roundOneSchema, default: null },
+    trainingId: { type: String, default: null },
+    assignedCellId: { type: String, default: null },
+    interviewDetails: { type: interviewDetailsSchema, default: null },
+    interviewResult: { type: interviewResultSchema, default: null },
+    joiningDetails: { type: joiningDetailsSchema, default: null },
     createdAt: { type: String },
     updatedAt: { type: String },
   },

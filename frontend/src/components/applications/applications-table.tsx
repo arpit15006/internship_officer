@@ -12,11 +12,19 @@ import {
 } from "@icmp/shared";
 import { StatusBadge } from "@/components/status-badge";
 import { EmptyState } from "@/components/empty-state";
-import { PaginationBar } from "@/components/pagination-bar";
+import {
+  Pagination,
+  PaginationContent,
+  PaginationItem,
+  PaginationNext,
+  PaginationPrevious,
+} from "@/components/ui/pagination";
 import { RejectDialog } from "@/components/applications/reject-dialog";
-import { RoundDialog } from "@/components/applications/round-dialog";
+import { ShortlistDialog } from "@/components/applications/shortlist-dialog";
+import { InterviewDialog } from "@/components/applications/interview-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { DatePicker } from "@/components/ui/date-picker";
 import { Card } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -46,8 +54,8 @@ import {
   useApplications,
   useBulkReject,
   useBulkShortlist,
-  useRoundComplete,
   useShortlist,
+  useInterviewComplete,
 } from "@/lib/queries/applications";
 import { useRejectWithUndo } from "@/lib/use-reject-with-undo";
 import { fmtDate } from "@/lib/format";
@@ -56,7 +64,7 @@ const ALL = "__all__";
 
 const STATUS_ITEMS: Record<string, string> = {
   [ALL]: "All statuses",
-  ...Object.fromEntries(APPLICATION_STATUSES.map((s) => [s, s === "Round1Completed" ? "Round 1 Completed" : s])),
+  ...Object.fromEntries(APPLICATION_STATUSES.map((s) => [s, s])),
 };
 const DEPT_ITEMS: Record<string, string> = {
   [ALL]: "All departments",
@@ -83,7 +91,8 @@ export function ApplicationsTable({
 
   const [rejectTarget, setRejectTarget] = useState<{ id: string; name: string } | null>(null);
   const [bulkReject, setBulkReject] = useState(false);
-  const [roundTarget, setRoundTarget] = useState<string | null>(null);
+  const [shortlistTarget, setShortlistTarget] = useState<string | null>(null);
+  const [interviewTarget, setInterviewTarget] = useState<string | null>(null);
 
   const { data, isLoading } = useApplications({
     page,
@@ -98,7 +107,7 @@ export function ApplicationsTable({
   });
 
   const shortlist = useShortlist();
-  const round = useRoundComplete();
+  const interviewComplete = useInterviewComplete();
   const bulkShortlist = useBulkShortlist();
   const bulkRejectM = useBulkReject();
   const { rejectWithUndo } = useRejectWithUndo();
@@ -124,12 +133,12 @@ export function ApplicationsTable({
   return (
     <div className="flex h-[calc(100vh-12rem)] flex-col gap-4">
       <Card className="shrink-0 p-4">
-        <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
-          <div className="relative min-w-[180px] flex-1">
-            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center overflow-x-auto pb-1.5 scrollbar-none w-full">
+          <div className="relative min-w-[120px] flex-1">
+            <Search className="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
             <Input
-              placeholder="Name or enrollment…"
-              className="pl-9"
+              placeholder="Search…"
+              className="pl-8"
               value={search}
               onChange={(e) => { setSearch(e.target.value); setPage(1); }}
               aria-label="Search applications"
@@ -137,15 +146,15 @@ export function ApplicationsTable({
           </div>
           {!fixed?.status ? (
             <Select items={STATUS_ITEMS} value={status} onValueChange={(v) => { setStatus(v ?? ALL); setPage(1); }}>
-              <SelectTrigger className="w-40 shrink-0" aria-label="Filter by status"><SelectValue /></SelectTrigger>
+              <SelectTrigger className="w-32 shrink-0" aria-label="Filter by status"><SelectValue /></SelectTrigger>
               <SelectContent>
                 <SelectItem value={ALL}>All statuses</SelectItem>
-                {APPLICATION_STATUSES.map((s) => <SelectItem key={s} value={s}>{s === "Round1Completed" ? "Round 1 Completed" : s}</SelectItem>)}
+                {APPLICATION_STATUSES.map((s) => <SelectItem key={s} value={s}>{s}</SelectItem>)}
               </SelectContent>
             </Select>
           ) : null}
           <Select items={DEPT_ITEMS} value={department} onValueChange={(v) => { setDepartment(v ?? ALL); setPage(1); }}>
-            <SelectTrigger className="w-48 shrink-0" aria-label="Filter by department"><SelectValue /></SelectTrigger>
+            <SelectTrigger className="w-36 shrink-0" aria-label="Filter by department"><SelectValue /></SelectTrigger>
             <SelectContent className="min-w-56">
               <SelectItem value={ALL}>All departments</SelectItem>
               {DEPARTMENTS.map((d) => <SelectItem key={d} value={d}>{d}</SelectItem>)}
@@ -154,18 +163,24 @@ export function ApplicationsTable({
           <Input
             type="number" step="0.1" min={0} max={10}
             placeholder="Min CGPA"
-            className="w-28 shrink-0"
+            className="w-24 shrink-0"
             value={cgpaMin}
             onChange={(e) => { setCgpaMin(e.target.value); setPage(1); }}
             aria-label="Minimum CGPA"
           />
-          <Input type="date" className="w-40 shrink-0" value={dateFrom} onChange={(e) => { setDateFrom(e.target.value); setPage(1); }} aria-label="Applied from" />
-          <Input type="date" className="w-40 shrink-0" value={dateTo} onChange={(e) => { setDateTo(e.target.value); setPage(1); }} aria-label="Applied to" />
+          <div className="flex items-center gap-1 shrink-0">
+            <span className="text-[11px] text-muted-foreground whitespace-nowrap">From</span>
+            <DatePicker className="w-[115px] shrink-0" value={dateFrom} onChange={(val) => { setDateFrom(val); setPage(1); }} />
+          </div>
+          <div className="flex items-center gap-1 shrink-0">
+            <span className="text-[11px] text-muted-foreground whitespace-nowrap">To</span>
+            <DatePicker className="w-[115px] shrink-0" value={dateTo} onChange={(val) => { setDateTo(val); setPage(1); }} />
+          </div>
         </div>
       </Card>
 
       {selectedIds.length > 0 ? (
-        <div className="flex shrink-0 flex-wrap items-center gap-2 rounded-lg border border-border bg-accent/40 px-4 py-2.5">
+        <div className="flex shrink-0 flex-wrap items-center gap-2 rounded-[var(--radius)] border border-border bg-accent/40 px-4 py-2.5">
           <span className="text-sm font-medium">{selectedIds.length} selected</span>
           <div className="ml-auto flex gap-2">
             <Button
@@ -239,24 +254,19 @@ export function ApplicationsTable({
                           </Button>
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="end">
-                          <DropdownMenuItem
+                           <DropdownMenuItem
                             className="cursor-pointer"
-                            disabled={app.status === "Shortlisted"}
-                            onClick={() =>
-                              shortlist.mutate(
-                                { id: app.id, notifyStudent: true, forwardToCoordinator: true },
-                                { onSuccess: () => toast.success("Shortlisted", { description: "Student notified · forwarded to coordinator." }) },
-                              )
-                            }
+                            disabled={app.status !== "Applied"}
+                            onClick={() => setShortlistTarget(app.id)}
                           >
                             <Star className="h-4 w-4" /> Shortlist
                           </DropdownMenuItem>
                           <DropdownMenuItem
                             className="cursor-pointer"
-                            disabled={app.status !== "Shortlisted"}
-                            onClick={() => setRoundTarget(app.id)}
+                            disabled={app.status !== "Interview Scheduled"}
+                            onClick={() => setInterviewTarget(app.id)}
                           >
-                            <CheckCircle2 className="h-4 w-4" /> Mark Round 1 Complete
+                            <CheckCircle2 className="h-4 w-4" /> Complete Interview
                           </DropdownMenuItem>
                           <DropdownMenuSeparator />
                           <DropdownMenuItem
@@ -277,8 +287,34 @@ export function ApplicationsTable({
       </Card>
 
       {data && data.totalPages > 1 ? (
-        <div className="shrink-0">
-          <PaginationBar page={data.page} totalPages={data.totalPages} total={data.total} onPageChange={setPage} />
+        <div className="shrink-0 flex items-center justify-between gap-4 px-1 py-2">
+          <p className="text-sm text-muted-foreground">
+            {data.total} record{data.total === 1 ? "" : "s"} · Page {data.page} of {data.totalPages}
+          </p>
+          <Pagination className="mx-0 w-auto">
+            <PaginationContent>
+              <PaginationItem>
+                <PaginationPrevious
+                  href="#"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    if (data.page > 1) setPage(data.page - 1);
+                  }}
+                  className={data.page <= 1 ? "pointer-events-none opacity-50" : "cursor-pointer"}
+                />
+              </PaginationItem>
+              <PaginationItem>
+                <PaginationNext
+                  href="#"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    if (data.page < data.totalPages) setPage(data.page + 1);
+                  }}
+                  className={data.page >= data.totalPages ? "pointer-events-none opacity-50" : "cursor-pointer"}
+                />
+              </PaginationItem>
+            </PaginationContent>
+          </Pagination>
         </div>
       ) : null}
 
@@ -315,15 +351,29 @@ export function ApplicationsTable({
       />
 
       {/* Round 1 */}
-      <RoundDialog
-        open={!!roundTarget}
-        onOpenChange={(o) => !o && setRoundTarget(null)}
-        loading={round.isPending}
+      <ShortlistDialog
+        open={!!shortlistTarget}
+        onOpenChange={(o) => !o && setShortlistTarget(null)}
+        loading={shortlist.isPending}
+        advertisementId={items.find(x => x.id === shortlistTarget)?.advertisementId}
         onConfirm={(input) => {
-          if (roundTarget) {
-            round.mutate(
-              { id: roundTarget, input },
-              { onSuccess: () => { toast.success("Round 1 marked complete"); setRoundTarget(null); } },
+          if (shortlistTarget) {
+            shortlist.mutate(
+              { id: shortlistTarget, input },
+              { onSuccess: () => { toast.success("Interview Scheduled"); setShortlistTarget(null); } },
+            );
+          }
+        }}
+      />
+      <InterviewDialog
+        open={!!interviewTarget}
+        onOpenChange={(o) => !o && setInterviewTarget(null)}
+        loading={interviewComplete.isPending}
+        onConfirm={(input) => {
+          if (interviewTarget) {
+            interviewComplete.mutate(
+              { id: interviewTarget, input },
+              { onSuccess: () => { toast.success("Interview marked complete"); setInterviewTarget(null); } },
             );
           }
         }}

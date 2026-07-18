@@ -1,4 +1,4 @@
-/** Standard API envelope shared by backend responses and the frontend client. */
+import type { Application, AuditLog } from './entities';
 
 export interface ApiSuccess<T> {
   success: true;
@@ -25,12 +25,13 @@ export interface Paginated<T> {
 
 // Dashboard metrics
 export interface DashboardMetrics {
-  totalAdvertisements: number;
-  activeAdvertisements: number;
-  applicationsReceived: number;
-  shortlistedStudents: number;
-  rejectedStudents: number;
-  round1Completed: number;
+  applications: number;
+  interviewScheduled: number;
+  selectedForTraining: number;
+  trainingInProgress: number;
+  trainingCompleted: number;
+  readyToJoin: number;
+  offerLettersSent: number;
 }
 
 export interface ChartDatum {
@@ -47,4 +48,7 @@ export interface DashboardCharts {
 export interface DashboardResponse {
   metrics: DashboardMetrics;
   charts: DashboardCharts;
+  recentActivity: AuditLog[];
+  todaysInterviews: Application[];
+  upcomingInterviews: Application[];
 }

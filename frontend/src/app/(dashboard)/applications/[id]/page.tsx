@@ -8,7 +8,9 @@ import { PageHeader } from "@/components/page-header";
 import { StatusBadge } from "@/components/status-badge";
 import { Timeline } from "@/components/applications/timeline";
 import { RejectDialog } from "@/components/applications/reject-dialog";
-import { RoundDialog } from "@/components/applications/round-dialog";
+import { ShortlistDialog } from "@/components/applications/shortlist-dialog";
+import { InterviewDialog } from "@/components/applications/interview-dialog";
+import { JoiningDialog } from "@/components/applications/joining-dialog";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -24,18 +26,59 @@ import {
 } from "@/components/ui/table";
 import {
   useApplication,
-  useRoundComplete,
   useShortlist,
+  useInterviewComplete,
+  useReadyToJoin,
 } from "@/lib/queries/applications";
 import { useRejectWithUndo } from "@/lib/use-reject-with-undo";
 import { apiUrl } from "@/lib/api";
 import { fmtDate, fmtDateTime, initials } from "@/lib/format";
 
+function ExpandableText({ text }: { text: string }) {
+  const [expanded, setExpanded] = useState(false);
+  if (text.length <= 25) return <span>{text}</span>;
+
+  if (expanded) {
+    return (
+      <span className="block">
+        <span className="text-sm text-foreground break-words">{text}</span>
+        <button
+          type="button"
+          onClick={() => setExpanded(false)}
+          className="text-[11px] font-medium text-primary hover:underline ml-1.5 cursor-pointer focus:outline-none inline-block align-baseline"
+        >
+          Show less
+        </button>
+      </span>
+    );
+  }
+
+  return (
+    <span className="flex items-center gap-1.5 min-w-0 w-full">
+      <span className="truncate text-sm text-foreground whitespace-nowrap block flex-1">
+        {text}
+      </span>
+      <button
+        type="button"
+        onClick={() => setExpanded(true)}
+        className="text-[11px] font-medium text-primary hover:underline shrink-0 cursor-pointer focus:outline-none"
+      >
+        Read full
+      </button>
+    </span>
+  );
+}
+
 function Field({ label, value }: { label: string; value: React.ReactNode }) {
+  const displayValue = typeof value === "string" ? (
+    <ExpandableText text={value} />
+  ) : (
+    value
+  );
   return (
     <div className="space-y-0.5">
       <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{label}</p>
-      <p className="text-sm text-foreground break-all">{value || "—"}</p>
+      <div className="text-sm text-foreground break-words">{displayValue || "—"}</div>
     </div>
   );
 }
@@ -48,10 +91,13 @@ export default function ApplicationDetailPage({
   const { id } = use(params);
   const { data: app, isLoading } = useApplication(id);
   const shortlist = useShortlist();
-  const round = useRoundComplete();
+  const interviewComplete = useInterviewComplete();
+  const readyToJoin = useReadyToJoin();
   const { rejectWithUndo } = useRejectWithUndo();
   const [rejectOpen, setRejectOpen] = useState(false);
-  const [roundOpen, setRoundOpen] = useState(false);
+  const [shortlistOpen, setShortlistOpen] = useState(false);
+  const [interviewOpen, setInterviewOpen] = useState(false);
+  const [joiningOpen, setJoiningOpen] = useState(false);
 
   if (isLoading) {
     return <div className="space-y-4"><Skeleton className="h-10 w-64" /><Skeleton className="h-96 w-full" /></div>;
@@ -81,23 +127,25 @@ export default function ApplicationDetailPage({
             ) : null}
             <Button
               className="cursor-pointer"
-              disabled={app.status === "Shortlisted"}
-              onClick={() =>
-                shortlist.mutate(
-                  { id: app.id, notifyStudent: true, forwardToCoordinator: true },
-                  { onSuccess: () => toast.success("Shortlisted", { description: "Student notified and forwarded to coordinator." }) },
-                )
-              }
+              disabled={app.status !== "Applied"}
+              onClick={() => setShortlistOpen(true)}
             >
               <Star className="h-4 w-4" /> Shortlist
             </Button>
             <Button
               variant="outline"
               className="cursor-pointer"
-              disabled={app.status !== "Shortlisted"}
-              onClick={() => setRoundOpen(true)}
+              disabled={app.status !== "Interview Scheduled"}
+              onClick={() => setInterviewOpen(true)}
             >
-              <CheckCircle2 className="h-4 w-4" /> Round 1
+              <CheckCircle2 className="h-4 w-4" /> Complete Interview
+            </Button>
+            <Button
+              className="cursor-pointer bg-emerald-600 hover:bg-emerald-700 text-white border-none"
+              disabled={app.status !== "Training Completed"}
+              onClick={() => setJoiningOpen(true)}
+            >
+              <CheckCircle2 className="h-4 w-4" /> Ready To Join
             </Button>
             <Button variant="outline" className="cursor-pointer text-destructive" onClick={() => setRejectOpen(true)}>
               <X className="h-4 w-4" /> Reject
@@ -155,7 +203,7 @@ export default function ApplicationDetailPage({
             <h2 className="mb-4 text-sm font-semibold">References</h2>
             <div className="space-y-3">
               {app.references.map((r, i) => (
-                <div key={i} className="flex flex-col gap-0.5 rounded-lg border border-border p-3">
+                <div key={i} className="flex flex-col gap-0.5 rounded-[var(--radius)] border border-border p-3">
                   <p className="text-sm font-medium">{r.name}</p>
                   <p className="text-xs text-muted-foreground">{r.designation}</p>
                   <p className="text-xs text-muted-foreground">{r.email} · {r.phone}</p>
@@ -164,24 +212,87 @@ export default function ApplicationDetailPage({
             </div>
           </Card>
 
-          {app.roundOne ? (
-            <Card className="border-emerald-200 bg-emerald-50/40 p-6">
-              <h2 className="mb-3 text-sm font-semibold text-emerald-700">Round 1 Details</h2>
-              <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
-                <Field label="Date" value={fmtDate(app.roundOne.date)} />
-                <Field label="Time" value={app.roundOne.time} />
-                <Field label="Venue" value={app.roundOne.venue} />
-                <Field label="Contact Person" value={app.roundOne.contactPerson} />
+          {app.interviewDetails ? (
+            <Card className="border-info/20 bg-info/5 p-6">
+              <h2 className="mb-3 text-sm font-semibold text-info">Interview Schedule</h2>
+              <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
+                <Field label="Date" value={fmtDate(app.interviewDetails.date)} />
+                <Field label="Time" value={app.interviewDetails.time} />
+                <Field label="Venue" value={app.interviewDetails.venue} />
               </div>
-              {app.roundOne.remarks ? (
-                <p className="mt-3 text-sm text-foreground">{app.roundOne.remarks}</p>
+              {app.interviewDetails.remarks ? (
+                <p className="mt-3 text-sm text-foreground">{app.interviewDetails.remarks}</p>
+              ) : null}
+            </Card>
+          ) : null}
+
+          {app.interviewResult ? (
+            <Card className="border-success/20 bg-success/5 p-6">
+              <h2 className="mb-3 text-sm font-semibold text-success">Interview Outcome</h2>
+              <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+                <Field label="Result" value={app.interviewResult.result} />
+                <Field label="Outcome" value={app.interviewResult.decision} />
+                <Field label="Recommendation" value={app.interviewResult.recommendation} />
+                <Field label="Completed" value={fmtDateTime(app.interviewResult.completedAt)} />
+              </div>
+              {app.interviewResult.remarks ? (
+                <p className="mt-3 text-sm text-foreground">{app.interviewResult.remarks}</p>
+              ) : null}
+            </Card>
+          ) : null}
+
+          {app.trainingRecord ? (
+            <Card className="border-info/20 bg-info/5 p-6">
+              <h2 className="mb-3 text-sm font-semibold text-info">Coordinator Training Record</h2>
+              <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
+                <Field label="Mentor Name" value={app.trainingRecord.mentorName} />
+                <Field label="Mentor Contact" value={app.trainingRecord.mentorContact} />
+                <Field label="Duration" value={`${app.trainingRecord.duration} weeks`} />
+                <Field label="Start Date" value={fmtDate(app.trainingRecord.startDate)} />
+                <Field label="End Date" value={fmtDate(app.trainingRecord.endDate)} />
+                <Field label="Training Status" value={<Badge variant="outline" className="border-info/20 text-info bg-info/5">{app.trainingRecord.status}</Badge>} />
+                <Field label="Attendance" value={`${app.trainingRecord.attendance}%`} />
+                <Field label="Performance" value={app.trainingRecord.performance || "—"} />
+                <Field label="Recommendation" value={app.trainingRecord.recommendation || "—"} />
+              </div>
+              {app.trainingRecord.feedback ? (
+                <div className="mt-3 text-sm border-t border-border pt-2 text-foreground">
+                  <p className="font-semibold text-xs uppercase tracking-wide text-muted-foreground mb-0.5">Coordinator Feedback</p>
+                  <p>{app.trainingRecord.feedback}</p>
+                </div>
+              ) : null}
+            </Card>
+          ) : null}
+
+          {app.joiningDetails ? (
+            <Card className="border-success/20 bg-success/5 p-6">
+              <h2 className="mb-3 text-sm font-semibold text-success">Joining Instructions & Offer Details</h2>
+              <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
+                <Field label="Joining Date" value={fmtDate(app.joiningDetails.startDate)} />
+                <Field label="Reporting Time" value={app.joiningDetails.joiningTime} />
+                <Field label="Reporting Venue" value={app.joiningDetails.reportingVenue} />
+                {app.joiningDetails.offerLetterSentAt ? (
+                  <Field label="Offer Letter Sent" value={fmtDateTime(app.joiningDetails.offerLetterSentAt)} />
+                ) : null}
+              </div>
+              {app.joiningDetails.reportingInstructions ? (
+                <div className="mt-3 text-sm border-t border-border pt-2 text-foreground">
+                  <p className="font-semibold text-xs uppercase tracking-wide text-success mb-0.5">Instructions</p>
+                  <p>{app.joiningDetails.reportingInstructions}</p>
+                </div>
+              ) : null}
+              {app.joiningDetails.offerLetterNotes ? (
+                <div className="mt-3 text-sm border-t border-border pt-2 text-foreground">
+                  <p className="font-semibold text-xs uppercase tracking-wide text-success mb-0.5">Offer Notes</p>
+                  <p>{app.joiningDetails.offerLetterNotes}</p>
+                </div>
               ) : null}
             </Card>
           ) : null}
 
           {app.rejection ? (
-            <Card className="border-red-200 bg-red-50/50 p-6">
-              <h2 className="mb-2 text-sm font-semibold text-red-700">Rejection</h2>
+            <Card className="border-destructive/20 bg-destructive/5 p-6">
+              <h2 className="mb-2 text-sm font-semibold text-destructive">Rejection</h2>
               <p className="text-sm"><Badge variant="destructive">{app.rejection.reason}</Badge></p>
               {app.rejection.detail ? <p className="mt-2 text-sm text-foreground">{app.rejection.detail}</p> : null}
               <p className="mt-2 text-xs text-muted-foreground">{fmtDateTime(app.rejection.rejectedAt)}</p>
@@ -223,14 +334,37 @@ export default function ApplicationDetailPage({
           setRejectOpen(false);
         }}
       />
-      <RoundDialog
-        open={roundOpen}
-        onOpenChange={setRoundOpen}
-        loading={round.isPending}
+      <ShortlistDialog
+        open={shortlistOpen}
+        onOpenChange={setShortlistOpen}
+        loading={shortlist.isPending}
+        advertisementId={app.advertisementId}
         onConfirm={(input) =>
-          round.mutate(
+          shortlist.mutate(
             { id: app.id, input },
-            { onSuccess: () => { toast.success("Round 1 marked complete"); setRoundOpen(false); } },
+            { onSuccess: () => { toast.success("Interview Scheduled"); setShortlistOpen(false); } },
+          )
+        }
+      />
+      <InterviewDialog
+        open={interviewOpen}
+        onOpenChange={setInterviewOpen}
+        loading={interviewComplete.isPending}
+        onConfirm={(input) =>
+          interviewComplete.mutate(
+            { id: app.id, input },
+            { onSuccess: () => { toast.success("Interview marked complete"); setInterviewOpen(false); } },
+          )
+        }
+      />
+      <JoiningDialog
+        open={joiningOpen}
+        onOpenChange={setJoiningOpen}
+        loading={readyToJoin.isPending}
+        onConfirm={(input) =>
+          readyToJoin.mutate(
+            { id: app.id, input },
+            { onSuccess: () => { toast.success("Candidate marked Ready To Join"); setJoiningOpen(false); } },
           )
         }
       />

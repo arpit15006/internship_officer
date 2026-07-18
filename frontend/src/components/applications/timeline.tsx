@@ -3,10 +3,10 @@ import { fmtDateTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 const DOT: Record<string, string> = {
-  applied: "bg-sky-500",
-  shortlisted: "bg-indigo-500",
-  rejected: "bg-red-500",
-  round1: "bg-emerald-500",
+  applied: "bg-info",
+  shortlisted: "bg-info",
+  rejected: "bg-destructive",
+  round1: "bg-success",
 };
 
 export function Timeline({ entries }: { entries: TimelineEntry[] }) {
@@ -26,7 +26,7 @@ export function Timeline({ entries }: { entries: TimelineEntry[] }) {
               <span
                 className={cn(
                   "mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full",
-                  DOT[e.type] ?? "bg-slate-400",
+                  DOT[e.type] ?? "bg-muted-foreground",
                 )}
                 aria-hidden="true"
               />

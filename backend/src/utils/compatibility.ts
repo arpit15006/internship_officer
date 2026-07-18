@@ -261,7 +261,7 @@ export async function aggregateCollection(logicalName: string, filter: Record<st
   const context = contextStore.getStore();
   const user = context?.req?.user;
 
-  if (user && user.role === 'internship_cell') {
+  if (user && user.role === 'coordinator') {
     // Return only records belonging to the logged-in cell officer
     // Let's resolve the user's cell and departments first
     let cells = await db.collection('cells').find({

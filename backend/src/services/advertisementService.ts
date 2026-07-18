@@ -7,7 +7,7 @@ import type {
 import { repos } from '../repositories';
 import { makeId, nowIso } from '../utils/ids';
 import { sanitizeText } from '../utils/sanitize';
-import { NotFoundError } from '../utils/errors';
+import { AppError, NotFoundError } from '../utils/errors';
 import { recordAudit } from './auditService';
 import { notify } from './notificationService';
 import type { ActorContext } from './context';
@@ -131,6 +131,31 @@ export function closeAdvertisement(actor: ActorContext, id: string) {
 
 export function archiveAdvertisement(actor: ActorContext, id: string) {
   return transitionStatus(actor, id, 'Archived', 'ADVERTISEMENT_ARCHIVED');
+}
+
+export async function publishAdvertisement(actor: ActorContext, id: string): Promise<Advertisement> {
+  const existing = await getAdvertisement(id);
+  if (existing.status !== 'Draft') {
+    throw new AppError('Only Draft advertisements can be published', 400);
+  }
+  const updated = await repos.advertisements.update(id, { status: 'Published' });
+  if (!updated) throw new NotFoundError('Advertisement');
+  await recordAudit({
+    actor,
+    action: 'ADVERTISEMENT_EDITED',
+    entity: 'advertisement',
+    entityId: id,
+    previousValue: { status: 'Draft' },
+    newValue: { status: 'Published' },
+  });
+  await notify({
+    title: 'Advertisement published',
+    message: `"${updated.title}" was published.`,
+    type: 'advertisement',
+    entityId: id,
+    link: `/advertisements/${id}`,
+  });
+  return updated;
 }
 
 /** Soft delete — flag + timestamp, never physically removed. */

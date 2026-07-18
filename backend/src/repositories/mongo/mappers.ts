@@ -14,28 +14,39 @@ import { canonicalDept } from '../../db/departmentAliases';
  * so controllers/services stay unchanged.
  */
 
-// Friend's statuses ↔ our ApplicationStatus. "Training" (post-round) maps to
-// Round1Completed for our portal's view; unknown → Pending.
+import { APPLICATION_STATUS } from '@icmp/shared';
+
+// Friend's statuses ↔ our ApplicationStatus.
 const STATUS_FROM_SHARED: Record<string, ApplicationStatus> = {
-  Pending: 'Pending',
-  'Under Review': 'Under Review',
-  Shortlisted: 'Shortlisted',
-  Rejected: 'Rejected',
-  Round1Completed: 'Round1Completed',
-  Training: 'Round1Completed',
-  Selected: 'Round1Completed',
+  Pending: APPLICATION_STATUS.APPLIED,
+  Applied: APPLICATION_STATUS.APPLIED,
+  'Under Review': APPLICATION_STATUS.APPLIED,
+  Shortlisted: APPLICATION_STATUS.INTERVIEW_SCHEDULED,
+  'Interview Scheduled': APPLICATION_STATUS.INTERVIEW_SCHEDULED,
+  'Interview Completed': APPLICATION_STATUS.SELECTED_FOR_TRAINING,
+  'Selected For Training': APPLICATION_STATUS.SELECTED_FOR_TRAINING,
+  'Training In Progress': APPLICATION_STATUS.TRAINING_IN_PROGRESS,
+  'Training Completed': APPLICATION_STATUS.TRAINING_COMPLETED,
+  Training: APPLICATION_STATUS.TRAINING_IN_PROGRESS,
+  Selected: APPLICATION_STATUS.SELECTED_FOR_TRAINING,
+  Rejected: APPLICATION_STATUS.REJECTED,
+  'Ready To Join': APPLICATION_STATUS.READY_TO_JOIN,
+  Joined: APPLICATION_STATUS.JOINED,
 };
 
 const STATUS_TO_SHARED: Record<ApplicationStatus, string> = {
-  Pending: 'Pending',
-  'Under Review': 'Under Review',
-  Shortlisted: 'Shortlisted',
-  Rejected: 'Rejected',
-  Round1Completed: 'Round1Completed',
+  [APPLICATION_STATUS.APPLIED]: 'Applied',
+  [APPLICATION_STATUS.INTERVIEW_SCHEDULED]: 'Interview Scheduled',
+  [APPLICATION_STATUS.SELECTED_FOR_TRAINING]: 'Selected For Training',
+  [APPLICATION_STATUS.TRAINING_IN_PROGRESS]: 'Training In Progress',
+  [APPLICATION_STATUS.TRAINING_COMPLETED]: 'Training Completed',
+  [APPLICATION_STATUS.REJECTED]: 'Rejected',
+  [APPLICATION_STATUS.READY_TO_JOIN]: 'Ready To Join',
+  [APPLICATION_STATUS.JOINED]: 'Joined',
 };
 
 export function statusFromShared(s: unknown): ApplicationStatus {
-  return STATUS_FROM_SHARED[String(s)] ?? 'Pending';
+  return STATUS_FROM_SHARED[String(s)] ?? APPLICATION_STATUS.APPLIED;
 }
 export function statusToShared(s: ApplicationStatus): string {
   return STATUS_TO_SHARED[s] ?? String(s);
@@ -141,6 +152,11 @@ export function toApplication(
     timeline: (d.timeline as Application['timeline']) ?? [],
     rejection: (d.rejection as Application['rejection']) ?? null,
     roundOne: (d.roundOne as Application['roundOne']) ?? null,
+    trainingId: (d.trainingId as string) ?? null,
+    assignedCellId: (d.assignedCellId as string) ?? null,
+    interviewDetails: (d.interviewDetails as Application['interviewDetails']) ?? null,
+    interviewResult: (d.interviewResult as Application['interviewResult']) ?? null,
+    joiningDetails: (d.joiningDetails as Application['joiningDetails']) ?? null,
     createdAt: (d.createdAt as string) ?? '',
     updatedAt: (d.updatedAt as string) ?? '',
   };

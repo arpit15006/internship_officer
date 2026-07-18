@@ -39,20 +39,33 @@ async function buildTable(type: ReportType, q: ReportQuery): Promise<ReportTable
       for (const a of apps) {
         const e = map.get(a.department) ?? { total: 0, shortlisted: 0, rejected: 0, round1: 0 };
         e.total += 1;
-        if (a.status === 'Shortlisted') e.shortlisted += 1;
+        if (a.status === 'Interview Scheduled') e.shortlisted += 1;
         if (a.status === 'Rejected') e.rejected += 1;
-        if (a.status === 'Round1Completed') e.round1 += 1;
+        const progressedPastInterview = [
+          'Selected For Training',
+          'Training In Progress',
+          'Training Completed',
+          'Ready To Join',
+          'Joined'
+        ].includes(a.status);
+        if (progressedPastInterview) e.round1 += 1;
         map.set(a.department, e);
       }
       return {
         title: 'Department Report',
-        columns: ['Department', 'Applications', 'Shortlisted', 'Rejected', 'Round 1 Completed'],
+        columns: ['Department', 'Applications', 'Interview Scheduled', 'Rejected', 'Selected & Training'],
         rows: [...map.entries()].map(([dept, e]) => [dept, e.total, e.shortlisted, e.rejected, e.round1]),
       };
     }
     case 'selections': {
-      const selected = apps.filter(
-        (a) => a.status === 'Shortlisted' || a.status === 'Round1Completed',
+      const selected = apps.filter((a) =>
+        [
+          'Selected For Training',
+          'Training In Progress',
+          'Training Completed',
+          'Ready To Join',
+          'Joined'
+        ].includes(a.status)
       );
       return {
         title: 'Selection Report',
@@ -76,9 +89,9 @@ async function buildTable(type: ReportType, q: ReportQuery): Promise<ReportTable
           a.enrollmentNumber,
           a.department,
           a.cgpa,
-          a.attendance,
+          a.trainingRecord?.attendance ?? '—',
           a.status,
-          a.appliedDate.slice(0, 10),
+          String(a.appliedDate || a.createdAt || '').slice(0, 10),
         ]),
       };
     }
@@ -93,7 +106,7 @@ async function buildTable(type: ReportType, q: ReportQuery): Promise<ReportTable
           a.department,
           a.cgpa,
           a.status,
-          a.appliedDate.slice(0, 10),
+          String(a.appliedDate || a.createdAt || '').slice(0, 10),
           a.advertisementTitle,
         ]),
       };
