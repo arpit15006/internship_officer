@@ -41,7 +41,11 @@ export async function download(req: Request, res: Response) {
   let ref = docs[type];
   const wasMissing = !ref;
 
-  if (!ref) {
+  // The application form and offer letter are derived purely from the
+  // (possibly updated) application data, so they are always regenerated to
+  // reflect the latest layout and values. The completion certificate stays
+  // cached as a one-time issued artifact.
+  if (!ref || type === 'applicationPdf' || type === 'offerLetter') {
     const status = String(app.status || '');
     if (type === 'applicationPdf') {
       ref = await generateApplicationPdf(app, sub);

@@ -217,13 +217,33 @@ export async function completeInterview(
   }
 
   const db = mongoose.connection.db;
-  const cell = db ? await db.collection('cells').findOne({
+  let cell = db ? await db.collection('cells').findOne({
     $or: [
       { officerId: actor.userId },
       { loginId: actor.email || '' },
       { coordinatorName: actor.userName }
-    ]
+    ],
+    isDeleted: { $ne: true },
   }) : null;
+
+  // The acting TEC officer may not own a cell (any internship_cell user can run
+  // interviews). Without a fallback the application would be assigned to no cell
+  // (assignedCellId=null) and become invisible to EVERY Coordinator Portal,
+  // which scopes strictly by assignedCellId. Route it to the cell responsible
+  // for the internship's department instead so a coordinator can pick it up.
+  if (!cell && db) {
+    const ad = await db.collection('advertisements').findOne({
+      $or: [{ id: (app as { advertisementId?: string }).advertisementId }, { advertisementId: (app as { advertisementId?: string }).advertisementId }],
+    });
+    const depts = [ad?.department as string | undefined, (app as { department?: string }).department].filter(Boolean) as string[];
+    for (const d of depts) {
+      // Prefer a cell that actually has a coordinator able to log in and act.
+      cell =
+        (await db.collection('cells').findOne({ departments: d, isDeleted: { $ne: true }, coordinatorId: { $exists: true, $ne: null } })) ||
+        (await db.collection('cells').findOne({ departments: d, isDeleted: { $ne: true } }));
+      if (cell) break;
+    }
+  }
   const assignedCellId = cell ? String(cell.id || cell._id) : null;
 
   const interviewResult = {

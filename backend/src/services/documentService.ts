@@ -1,4 +1,5 @@
 import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
+import mongoose from 'mongoose';
 import fs from 'fs/promises';
 import path from 'path';
 import { nowIso } from '../utils/ids';
@@ -92,48 +93,468 @@ function fmtDate(iso?: string): string {
   return isNaN(d.getTime()) ? String(iso) : d.toLocaleDateString('en-IN', { day: '2-digit', month: 'long', year: 'numeric' });
 }
 
+/** Short "14 Jul 2026" style date used on the candidate form header/signature. */
+function fmtShort(iso?: string): string {
+  if (!iso) return '—';
+  const d = new Date(iso);
+  return isNaN(d.getTime()) ? String(iso) : d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+}
+
+const dash = (v: unknown): string => (v === undefined || v === null || String(v).trim() === '' ? '—' : String(v).trim());
+
+/** Try a few likely locations for the letterhead logo; return null if none. */
+async function loadLogo(): Promise<Buffer | null> {
+  const candidates = [
+    path.resolve(process.cwd(), 'src', 'assets', 'pu-logo.png'),
+    path.resolve(process.cwd(), 'assets', 'pu-logo.png'),
+    path.resolve(__dirname, '..', 'assets', 'pu-logo.png'),
+  ];
+  for (const p of candidates) {
+    try {
+      return await fs.readFile(p);
+    } catch {
+      /* try next */
+    }
+  }
+  return null;
+}
+
+/**
+ * Load the student's profile from the shared students collection so the form
+ * can fall back to profile values (SPI, parents, DOB, etc.) when a given
+ * application's formData does not carry them — e.g. older applications, or ones
+ * submitted before the student filled these on their profile.
+ */
+async function loadStudentProfile(app: Record<string, unknown>): Promise<Record<string, unknown> | null> {
+  const db = mongoose.connection.db;
+  if (!db) return null;
+  const or: Array<Record<string, unknown>> = [];
+  if (app.studentId) or.push({ id: app.studentId }, { studentId: app.studentId });
+  if (app.userId) or.push({ userId: app.userId });
+  if (app.enrollmentNumber) or.push({ enrollmentNumber: app.enrollmentNumber });
+  if (!or.length) return null;
+  try {
+    return (await db.collection('students').findOne({ $or: or })) as Record<string, unknown> | null;
+  } catch {
+    return null;
+  }
+}
+
+/** Load the linked advertisement (for stipend / duration on the offer letter). */
+async function loadAdvertisement(app: Record<string, unknown>): Promise<Record<string, unknown> | null> {
+  const db = mongoose.connection.db;
+  if (!db || !app.advertisementId) return null;
+  try {
+    return (await db.collection('advertisements').findOne({
+      $or: [{ id: app.advertisementId }, { advertisementId: app.advertisementId }],
+    })) as Record<string, unknown> | null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Render the full "Candidate Information Form" — the rich, sectioned A4 layout
+ * a student downloads after applying. All values are pulled from the persisted
+ * application: top-level fields first, falling back to the submitted formData.
+ */
+export async function renderApplicationForm(app: Record<string, unknown>): Promise<Uint8Array> {
+  const fd = ((app.formData as Record<string, unknown>) || {}) as Record<string, unknown>;
+  // Student profile as a fallback source: an application's formData may be
+  // missing SPI / personal fields (older applications, or filled later on the
+  // profile). Prefer the application's own value, then the profile.
+  const profile = (await loadStudentProfile(app)) || {};
+  const fdspi = ((fd.spiScores as Record<string, unknown>) || {}) as Record<string, unknown>;
+  const pspi = ((profile.spiScores as Record<string, unknown>) || {}) as Record<string, unknown>;
+  // Merged SPI: application value first, else profile value.
+  const spi: Record<string, unknown> = {};
+  for (let i = 1; i <= 8; i++) spi[`sem${i}`] = fdspi[`sem${i}`] ?? pspi[`sem${i}`];
+  const plangs = Array.isArray(profile.languages) ? (profile.languages as unknown[]).join(', ') : '';
+  // First value that is actually present (treats numeric 0 as present).
+  const has = (v: unknown) => v !== undefined && v !== null && String(v).trim() !== '';
+  const pick = (...vals: unknown[]) => vals.find(has);
+
+  const pdf = await PDFDocument.create();
+  const page = pdf.addPage([595.28, 841.89]); // A4
+  const font = await pdf.embedFont(StandardFonts.Helvetica);
+  const bold = await pdf.embedFont(StandardFonts.HelveticaBold);
+  const italic = await pdf.embedFont(StandardFonts.HelveticaOblique);
+
+  const M = 42;
+  const RIGHT = 595.28 - M;
+  const CW = RIGHT - M;
+  const dark = rgb(0.13, 0.13, 0.13);
+  const gray = rgb(0.42, 0.42, 0.42);
+  const line = rgb(0.85, 0.85, 0.85);
+  const ink = rgb(0.11, 0.18, 0.45);
+
+  // --- primitives -----------------------------------------------------------
+  const T = (s: string, x: number, y: number, size: number, f = font, color = dark) =>
+    page.drawText(s ?? '', { x, y, size, font: f, color });
+  const RT = (s: string, xr: number, y: number, size: number, f = font, color = dark) =>
+    page.drawText(s, { x: xr - f.widthOfTextAtSize(s, size), y, size, font: f, color });
+  const CT = (s: string, cx: number, y: number, size: number, f = font, color = dark) =>
+    page.drawText(s, { x: cx - f.widthOfTextAtSize(s, size) / 2, y, size, font: f, color });
+  const rule = (y: number, color = line, th = 0.75) =>
+    page.drawLine({ start: { x: M, y }, end: { x: RIGHT, y }, thickness: th, color });
+  const wrap = (s: string, f: typeof font, size: number, maxW: number): string[] => {
+    const words = String(s).split(/\s+/).filter(Boolean);
+    const lines: string[] = [];
+    let cur = '';
+    for (const w of words) {
+      const test = cur ? `${cur} ${w}` : w;
+      if (f.widthOfTextAtSize(test, size) > maxW && cur) {
+        lines.push(cur);
+        cur = w;
+      } else {
+        cur = test;
+      }
+    }
+    if (cur) lines.push(cur);
+    return lines.length ? lines : ['—'];
+  };
+  const para = (s: string, x: number, y: number, size: number, f: typeof font, color: typeof dark, maxW: number, lh: number): number => {
+    for (const ln of wrap(s, f, size, maxW)) {
+      T(ln, x, y, size, f, color);
+      y -= lh;
+    }
+    return y;
+  };
+
+  let y = 800;
+
+  // --- header band ----------------------------------------------------------
+  const logoBytes = await loadLogo();
+  let textX = M;
+  if (logoBytes) {
+    try {
+      const img = await pdf.embedPng(logoBytes);
+      const h = 34;
+      const w = (img.width / img.height) * h;
+      page.drawImage(img, { x: M, y: y - h + 2, width: w, height: h });
+      textX = M + w + 12;
+    } catch {
+      /* fall back to text-only header */
+    }
+  }
+  T('Internship Cell', textX, y - 4, 14, bold, dark);
+  T('Candidate Information Form', textX, y - 18, 9.5, font, gray);
+  T('Waghodia Road, Vadodara, Gujarat — 391760', textX, y - 30, 8, font, gray);
+
+  const code = dash(app.applicationId || app.id);
+  const status = dash(app.status || 'Applied');
+  const pos = dash(app.advertisementTitle || fd.position);
+  // Prefer the department the student chose on the application form over the
+  // profile/registration department (which may be a placeholder like a cell).
+  const dept = dash((fd.departmentName as string) || app.department);
+  RT(code, RIGHT, y - 4, 13, bold, dark);
+  RT(`Applied: ${fmtShort(app.appliedDate as string)}  |  Status: ${status}`, RIGHT, y - 18, 8.5, font, gray);
+  RT(`Position: ${pos}  |  Dept: ${dept}`, RIGHT, y - 30, 8.5, font, gray);
+  y -= 46;
+  rule(y, rgb(0.75, 0.75, 0.75), 1);
+  y -= 20;
+
+  // --- section header + label/value helpers ---------------------------------
+  const section = (num: number, title: string): void => {
+    y -= 2;
+    T(`${num}. ${title}`, M, y, 10.5, bold, dark);
+    y -= 6;
+    rule(y);
+    y -= 15;
+  };
+  const L_LAB = M, L_VAL = 122, R_LAB = 312, R_VAL = 400;
+  const L_VW = R_LAB - L_VAL - 12;
+  const R_VW = RIGHT - R_VAL;
+  // One label/value cell; returns number of lines the value occupied.
+  const cell = (labX: number, valX: number, valW: number, lab: string, val: string, yy: number): number => {
+    T(lab, labX, yy, 8.5, bold, gray);
+    const lines = wrap(dash(val), font, 9.5, valW);
+    let ly = yy;
+    for (const ln of lines) {
+      T(ln, valX, ly, 9.5, font, dark);
+      ly -= 12;
+    }
+    return lines.length;
+  };
+  const row2 = (lLab: string, lVal: string, rLab: string | null, rVal: string, gap = 17): void => {
+    const n1 = cell(L_LAB, L_VAL, L_VW, lLab, lVal, y);
+    const n2 = rLab ? cell(R_LAB, R_VAL, R_VW, rLab, rVal, y) : 1;
+    const n = Math.max(n1, n2);
+    y -= n > 1 ? 12 * n + 5 : gap;
+  };
+
+  // --- 1. Candidate information --------------------------------------------
+  section(1, 'CANDIDATE INFORMATION');
+  row2('Institute:', dash(pick(fd.instituteName, 'Parul University')), 'Department:', dash(pick(fd.departmentName, app.department, profile.department)));
+  row2('Full Name:', dash(pick(app.studentName, fd.fullName, profile.studentName, profile.name)), 'Enrollment No:', dash(pick(app.enrollmentNumber, fd.enrollmentNumber, profile.enrollmentNumber)));
+  row2('Contact No:', dash(pick(fd.contact, profile.contactNumber, app.phone)), 'Parul Email:', dash(pick(app.email, fd.email, profile.email)));
+  y -= 6;
+  row2("Father's Name:", dash(pick(fd.fatherName, profile.fatherName)), "Mother's Name:", dash(pick(fd.motherName, profile.motherName)));
+  row2('Date of Birth:', dash(pick(fd.dateOfBirth, profile.dateOfBirth)), 'Gender:', dash(pick(fd.gender, profile.gender)));
+  row2('Address:', dash(pick(fd.presentAddress, profile.address)), null, '');
+  y -= 8;
+
+  // --- 2. Languages ---------------------------------------------------------
+  section(2, 'LANGUAGES KNOWN');
+  row2('Languages:', dash(pick(fd.languagesKnown, plangs)), null, '');
+  y -= 8;
+
+  // --- 3. Education ---------------------------------------------------------
+  section(3, 'EDUCATION INFORMATION');
+  const cols = 8;
+  const cw = CW / cols;
+  const rowH = 16;
+  const headTop = y;
+  page.drawRectangle({ x: M, y: headTop - rowH, width: CW, height: rowH, color: rgb(0.955, 0.957, 0.965), borderColor: line, borderWidth: 0.75 });
+  page.drawRectangle({ x: M, y: headTop - 2 * rowH, width: CW, height: rowH, borderColor: line, borderWidth: 0.75 });
+  for (let i = 0; i < cols; i++) {
+    const cx = M + i * cw;
+    if (i > 0) page.drawLine({ start: { x: cx, y: headTop }, end: { x: cx, y: headTop - 2 * rowH }, thickness: 0.5, color: line });
+    CT(`Sem ${i + 1}`, cx + cw / 2, headTop - rowH + 5, 7.5, bold, gray);
+    CT(dash(spi[`sem${i + 1}`]), cx + cw / 2, headTop - 2 * rowH + 5, 8.5, font, dark);
+  }
+  y = headTop - 2 * rowH - 16;
+  const att = pick(fd.attendance, profile.attendance, app.attendance);
+  const stats: Array<[string, string]> = [
+    ['CGPA:', dash(pick(fd.cgpa, profile.cgpa, app.cgpa))],
+    ['Live Backlogs:', dash(pick(fd.backlogs, profile.backlogs))],
+    ['Current Semester:', dash(pick(fd.semester, profile.semester))],
+    ['Attendance:', att === undefined ? '—' : `${att}%`],
+  ];
+  const scw = CW / 4;
+  stats.forEach(([lab, val], i) => {
+    T(lab, M + i * scw, y, 8.5, bold, gray);
+    T(val, M + i * scw, y - 13, 10.5, font, dark);
+  });
+  y -= 34;
+
+  // --- 4. Relevant tasks ----------------------------------------------------
+  section(4, 'RELEVANT TASKS / EXPERIENCE');
+  y = para(dash(fd.tasksCanPerform), M, y, 9.5, font, dark, CW, 13) - 6;
+
+  // --- 5. Support information ----------------------------------------------
+  section(5, 'SUPPORT INFORMATION');
+  y = para(fd.supportInformation && String(fd.supportInformation).trim() ? String(fd.supportInformation) : '(Not provided)', M, y, 9.5, font, dark, CW, 13) - 6;
+
+  // --- 6. References --------------------------------------------------------
+  section(6, 'REFERENCES');
+  T('Reference 1', L_LAB, y, 8.5, bold, gray);
+  T('Reference 2', R_LAB, y, 8.5, bold, gray);
+  y -= 13;
+  T(dash(fd.reference1Name), L_LAB, y, 9.5, font, dark);
+  T(dash(fd.reference2Name), R_LAB, y, 9.5, font, dark);
+  y -= 12;
+  T(`${dash(fd.reference1Designation)}  |  ${dash(fd.reference1Contact)}`, L_LAB, y, 8.5, font, gray);
+  T(`${dash(fd.reference2Designation)}  |  ${dash(fd.reference2Contact)}`, R_LAB, y, 8.5, font, gray);
+  y -= 22;
+
+  // --- 7. Declaration -------------------------------------------------------
+  section(7, 'DECLARATION');
+  y = para(
+    'I hereby declare that the information provided by me is true and accurate. Any false or misleading information may disqualify me from the internship program.',
+    M, y, 9, italic, gray, CW, 12,
+  );
+  y -= 6;
+  const agreed = fd.declarationAccepted === true;
+  T(`[${agreed ? 'X' : ' '}]  I agree to the above declaration.`, M, y, 9.5, bold, dark);
+  y -= 22;
+
+  // --- 8. Digital signature -------------------------------------------------
+  section(8, 'DIGITAL SIGNATURE');
+  const boxW = 250, boxH = 54;
+  page.drawRectangle({ x: M, y: y - boxH, width: boxW, height: boxH, borderColor: line, borderWidth: 0.75, color: rgb(0.985, 0.985, 0.992) });
+  const sig = dash(fd.digitalSignature || app.studentName || fd.fullName);
+  CT(sig, M + boxW / 2, y - boxH / 2 + 3, 12, italic, dark);
+  CT('Applicant Signature', M + boxW / 2, y - boxH + 10, 7.5, font, gray);
+  RT(`Date: ${fmtShort(app.appliedDate as string)}`, RIGHT, y - 16, 9, font, dark);
+  RT('Place: Vadodara, Gujarat', RIGHT, y - 32, 9, font, dark);
+
+  // --- footer ---------------------------------------------------------------
+  const fy = 42;
+  rule(fy + 16, line, 0.75);
+  CT('Parul University Internship Portal — Confidential Document', 595.28 / 2, fy + 4, 7.5, font, gray);
+  CT(`Generated: ${new Date().toLocaleString('en-IN')}  |  ${code}`, 595.28 / 2, fy - 6, 7.5, font, gray);
+
+  // keep the letterhead accent visible even without a logo
+  page.drawRectangle({ x: 0, y: 837, width: 595.28, height: 4.89, color: ink });
+
+  return pdf.save();
+}
+
+/**
+ * Render a premium, letterheaded Internship Offer Letter — navy/gold theme,
+ * university crest, an offer-details card and a signature + seal block.
+ */
+export async function renderOfferLetter(app: Record<string, unknown>): Promise<Uint8Array> {
+  const joining = ((app.joiningDetails as Record<string, unknown>) || {}) as Record<string, unknown>;
+  const ad = (await loadAdvertisement(app)) || {};
+
+  const pdf = await PDFDocument.create();
+  const W = 595.28, H = 841.89;
+  const page = pdf.addPage([W, H]);
+  const font = await pdf.embedFont(StandardFonts.Helvetica);
+  const bold = await pdf.embedFont(StandardFonts.HelveticaBold);
+  const italic = await pdf.embedFont(StandardFonts.HelveticaOblique);
+
+  const navy = rgb(0.09, 0.15, 0.38);
+  const gold = rgb(0.72, 0.53, 0.16);
+  const dark = rgb(0.13, 0.13, 0.13);
+  const gray = rgb(0.42, 0.42, 0.42);
+  const soft = rgb(0.88, 0.88, 0.9);
+  const white = rgb(1, 1, 1);
+  const M = 52, RIGHT = W - M, CW = RIGHT - M;
+
+  const T = (s: string, x: number, y: number, size: number, f = font, color = dark) =>
+    page.drawText(s ?? '', { x, y, size, font: f, color });
+  const RT = (s: string, xr: number, y: number, size: number, f = font, color = dark) =>
+    page.drawText(s, { x: xr - f.widthOfTextAtSize(s, size), y, size, font: f, color });
+  const CT = (s: string, cx: number, y: number, size: number, f = font, color = dark) =>
+    page.drawText(s, { x: cx - f.widthOfTextAtSize(s, size) / 2, y, size, font: f, color });
+  const wrap = (s: string, f: typeof font, size: number, maxW: number): string[] => {
+    const words = String(s).split(/\s+/).filter(Boolean);
+    const lines: string[] = [];
+    let cur = '';
+    for (const w of words) {
+      const test = cur ? `${cur} ${w}` : w;
+      if (f.widthOfTextAtSize(test, size) > maxW && cur) { lines.push(cur); cur = w; } else cur = test;
+    }
+    if (cur) lines.push(cur);
+    return lines;
+  };
+  const para = (s: string, x: number, y: number, size: number, f: typeof font, color: typeof dark, maxW: number, lh: number): number => {
+    for (const ln of wrap(s, f, size, maxW)) { T(ln, x, y, size, f, color); y -= lh; }
+    return y;
+  };
+  const dashv = (v: unknown): string => (v === undefined || v === null || String(v).trim() === '' ? '—' : String(v).trim());
+
+  // --- Header band ----------------------------------------------------------
+  const bandH = 96;
+  page.drawRectangle({ x: 0, y: H - bandH, width: W, height: bandH, color: navy });
+  page.drawRectangle({ x: 0, y: H - bandH - 3, width: W, height: 3, color: gold });
+  // Crest in a white disc
+  const cx = M + 26, cy = H - bandH / 2;
+  page.drawEllipse({ x: cx, y: cy, xScale: 30, yScale: 30, color: white });
+  const logoBytes = await loadLogo();
+  let logoDrawn = false;
+  if (logoBytes) {
+    try {
+      const img = await pdf.embedPng(logoBytes);
+      const h = 40, w = (img.width / img.height) * h;
+      page.drawImage(img, { x: cx - w / 2, y: cy - h / 2, width: w, height: h });
+      logoDrawn = true;
+    } catch { /* fall through to monogram */ }
+  }
+  if (!logoDrawn) CT('PU', cx, cy - 7, 20, bold, navy);
+  const tx = cx + 46;
+  T('PARUL UNIVERSITY', tx, cy + 12, 19, bold, white);
+  T('Training & Placement (Internship) Cell', tx, cy - 4, 10.5, font, rgb(0.82, 0.85, 0.94));
+  T('Waghodia Road, Vadodara, Gujarat — 391760', tx, cy - 18, 8, font, rgb(0.72, 0.76, 0.88));
+
+  let y = H - bandH - 30;
+
+  // --- Ref + Date -----------------------------------------------------------
+  const refNo = `PU/TPC/INT/${String(app.applicationId || app.id || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(-8) || 'XXXX'}`;
+  T(`Ref: ${refNo}`, M, y, 9.5, font, gray);
+  RT(`Date: ${fmtDate(nowIso())}`, RIGHT, y, 9.5, font, gray);
+  y -= 34;
+
+  // --- Title ----------------------------------------------------------------
+  CT('INTERNSHIP OFFER LETTER', W / 2, y, 17, bold, navy);
+  y -= 9;
+  page.drawRectangle({ x: W / 2 - 70, y, width: 140, height: 2, color: gold });
+  y -= 30;
+
+  // --- Addressee ------------------------------------------------------------
+  const name = dashv(app.studentName);
+  T(dashv(app.studentName), M, y, 12, bold, dark);
+  y -= 15;
+  T(`Enrollment No: ${dashv(app.enrollmentNumber)}`, M, y, 9.5, font, gray);
+  y -= 13;
+  if (app.email) { T(`Email: ${String(app.email)}`, M, y, 9.5, font, gray); y -= 13; }
+  y -= 8;
+
+  const first = name.split(' ')[0] || 'Candidate';
+  T(`Dear ${first},`, M, y, 11, font, dark);
+  y -= 20;
+
+  y = para(
+    "It is with great pleasure that we extend this formal offer of internship at Parul University's Training & Placement (Internship) Cell. Following the successful completion of your selection and evaluation process, we are delighted to confirm your appointment for the position detailed below.",
+    M, y, 10.5, font, dark, CW, 15,
+  );
+  y -= 14;
+
+  // --- Offer details card ---------------------------------------------------
+  const rows: Array<[string, string, string, string]> = [
+    ['Position', dashv(app.advertisementTitle), 'Department', dashv(app.department)],
+    ['Start Date', fmtDate(joining.startDate as string), 'Reporting Time', dashv(joining.joiningTime)],
+    ['Reporting Venue', dashv(joining.reportingVenue), 'Duration', dashv(ad.duration)],
+    ['Stipend', ad.stipend ? `Rs. ${ad.stipend}` : '—', 'Status', 'Confirmed'],
+  ];
+  const cardH = 26 + rows.length * 22 + 12;
+  const cardTop = y;
+  page.drawRectangle({ x: M, y: cardTop - cardH, width: CW, height: cardH, color: rgb(0.975, 0.977, 0.985), borderColor: soft, borderWidth: 1 });
+  page.drawRectangle({ x: M, y: cardTop - cardH, width: 3.5, height: cardH, color: navy });
+  T('OFFER DETAILS', M + 16, cardTop - 18, 9.5, bold, gold);
+  let ry = cardTop - 40;
+  const c1 = M + 16, c1v = M + 108, c2 = M + 270, c2v = M + 360;
+  for (const [l1, v1, l2, v2] of rows) {
+    T(l1, c1, ry, 8.5, bold, gray);
+    T(dashv(v1), c1v, ry, 10, font, dark);
+    T(l2, c2, ry, 8.5, bold, gray);
+    T(dashv(v2), c2v, ry, 10, font, dark);
+    ry -= 22;
+  }
+  y = cardTop - cardH - 18;
+
+  // --- Reporting instructions / notes --------------------------------------
+  if (joining.reportingInstructions && String(joining.reportingInstructions).trim()) {
+    T('Reporting Instructions', M, y, 9.5, bold, navy); y -= 15;
+    y = para(String(joining.reportingInstructions), M, y, 10, font, dark, CW, 14) - 8;
+  }
+  if (joining.offerLetterNotes && String(joining.offerLetterNotes).trim()) {
+    y = para(String(joining.offerLetterNotes), M, y, 10, italic, gray, CW, 14) - 8;
+  }
+
+  y = para(
+    'We warmly welcome you and look forward to your enthusiasm, professionalism and valuable contribution during the course of this internship. Please carry a printed copy of this letter on your first day of reporting.',
+    M, y, 10.5, font, dark, CW, 15,
+  );
+  y -= 24;
+
+  // --- Signature + seal -----------------------------------------------------
+  const sigY = Math.max(y, 150);
+  // Seal (left)
+  const sx = M + 44, sy = sigY - 6;
+  page.drawEllipse({ x: sx, y: sy, xScale: 34, yScale: 34, borderColor: navy, borderWidth: 1.4 });
+  page.drawEllipse({ x: sx, y: sy, xScale: 27, yScale: 27, borderColor: gold, borderWidth: 0.8 });
+  CT('PARUL', sx, sy + 4, 8, bold, navy);
+  CT('T&P CELL', sx, sy - 7, 6.5, bold, gold);
+  CT('* OFFICIAL *', sx, sy - 20, 5, font, gray);
+  // Signature (right)
+  page.drawRectangle({ x: RIGHT - 180, y: sigY, width: 180, height: 0.8, color: rgb(0.3, 0.3, 0.3) });
+  RT('Authorized Signatory', RIGHT, sigY - 14, 10, bold, dark);
+  RT('Training & Placement (Internship) Cell', RIGHT, sigY - 27, 8.5, font, gray);
+  RT('Parul University', RIGHT, sigY - 39, 8.5, font, gray);
+
+  // --- Footer ---------------------------------------------------------------
+  page.drawRectangle({ x: 0, y: 0, width: W, height: 26, color: navy });
+  CT('This is a system-generated offer letter from the Parul University Internship Portal.', W / 2, 15, 7, font, rgb(0.82, 0.85, 0.94));
+  CT(`Generated: ${new Date().toLocaleString('en-IN')}  •  ${refNo}`, W / 2, 6, 6.5, font, rgb(0.66, 0.7, 0.84));
+
+  return pdf.save();
+}
+
 // --- Generators (return the stored reference) --------------------------------
 
 export async function generateApplicationPdf(app: Record<string, unknown>, generatedBy = 'system'): Promise<DocumentRef> {
-  const bytes = await renderPdf('Internship Application', [
-    { text: 'Application Details', heading: true },
-    { text: `Application ID: ${app.applicationId || app.id}` },
-    { text: `Position: ${app.advertisementTitle || '—'}` },
-    { text: `Department: ${app.department || '—'}` },
-    { text: `Submitted: ${fmtDate(app.appliedDate as string)}` },
-    { text: `Status: ${app.status || 'Applied'}` },
-    { text: '', },
-    { text: 'Candidate', heading: true },
-    { text: `Name: ${app.studentName || '—'}` },
-    { text: `Enrollment No: ${app.enrollmentNumber || '—'}` },
-    { text: `Email: ${app.email || '—'}` },
-    { text: `Phone: ${app.phone || '—'}` },
-    { text: `CGPA: ${app.cgpa ?? '—'}` },
-  ]);
+  const bytes = await renderApplicationForm(app);
   const ref = await persist('application', String(app.id), bytes, generatedBy);
   await storeRef(String(app.id), 'applicationPdf', ref);
   return ref;
 }
 
 export async function generateOfferLetter(app: Record<string, unknown>, generatedBy = 'system'): Promise<DocumentRef> {
-  const joining = (app.joiningDetails as Record<string, unknown>) || {};
-  const bytes = await renderPdf('Internship Offer Letter', [
-    { text: `Date: ${fmtDate(nowIso())}` },
-    { text: '' },
-    { text: `Dear ${app.studentName || 'Candidate'},` },
-    { text: '' },
-    { text: `We are pleased to offer you the internship for the position of` },
-    { text: `${app.advertisementTitle || '—'} (${app.department || '—'}).` },
-    { text: '' },
-    { text: `Start Date: ${fmtDate(joining.startDate as string)}` },
-    { text: `Reporting Venue: ${joining.reportingVenue || '—'}` },
-    { text: `Reporting Time: ${joining.joiningTime || '—'}` },
-    { text: '' },
-    { text: 'We look forward to your participation.' },
-    { text: '' },
-    { text: 'Technical Events Cell' },
-    { text: 'Parul University' },
-  ]);
+  const bytes = await renderOfferLetter(app);
   const ref = await persist('offer_letter', String(app.id), bytes, generatedBy);
   await storeRef(String(app.id), 'offerLetter', ref);
   return ref;
