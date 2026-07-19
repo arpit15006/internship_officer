@@ -17,7 +17,9 @@ export function createApp() {
   app.use(helmet());
   app.use(
     cors({
-      origin: env.frontendOrigin,
+      // Officer (Next.js) origin + Student Portal (Vite) origins for the
+      // student-authenticated application routes.
+      origin: [env.frontendOrigin, ...env.studentOrigins],
       credentials: true,
     }),
   );

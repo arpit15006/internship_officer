@@ -8,6 +8,9 @@ node_modules/
 coverage/
 .nyc_output/
 
+# Generated documents (references/metadata live in Mongo; binaries on disk only)
+backend/storage/documents/
+
 # Builds / Production
 dist/
 build/

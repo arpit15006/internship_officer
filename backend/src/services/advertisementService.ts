@@ -5,12 +5,44 @@ import type {
   UpdateAdvertisementInput,
 } from '@icmp/shared';
 import { repos } from '../repositories';
+import { env } from '../config/env';
+import { logger } from '../config/logger';
 import { makeId, nowIso } from '../utils/ids';
 import { sanitizeText } from '../utils/sanitize';
 import { AppError, NotFoundError } from '../utils/errors';
 import { recordAudit } from './auditService';
 import { notify } from './notificationService';
+import { sendTemplateEmail } from '../email/mailer';
 import type { ActorContext } from './context';
+
+/**
+ * Best-effort "new opportunity" broadcast email, fired when an advertisement goes
+ * live (Published). For now it targets a single configurable inbox
+ * (env.email.adBroadcast — default arpit6814@gmail.com); swap it for the
+ * college's universal fan-out address via ADVERTISEMENT_BROADCAST_EMAIL later.
+ * Never throws — a mail failure must not affect the publish action.
+ */
+function broadcastNewAdvertisement(ad: Advertisement, actor: ActorContext): void {
+  void sendTemplateEmail({
+    to: env.email.adBroadcast,
+    toName: 'Students',
+    template: 'new_advertisement',
+    actor,
+    data: {
+      role: ad.title,
+      department: ad.department,
+      vacancy: ad.vacancy,
+      stipend: ad.stipend,
+      duration: ad.duration,
+      requiredSkills: (ad.requiredSkills ?? []).join(', '),
+      applicationDeadline: ad.applicationDeadline
+        ? String(ad.applicationDeadline).slice(0, 10)
+        : '',
+      description: ad.description,
+      loginUrl: env.frontendOrigin,
+    },
+  }).catch((err) => logger.error('new_advertisement broadcast failed', { err, adId: ad.id }));
+}
 
 function sanitizeAdInput<T extends Partial<CreateAdvertisementInput>>(input: T): T {
   const out: T = { ...input };
@@ -81,6 +113,10 @@ export async function createAdvertisement(
     entityId: saved.id,
     link: `/advertisements/${saved.id}`,
   });
+  // If created directly as Published (not a Draft), broadcast it immediately.
+  if (saved.status === 'Published') {
+    broadcastNewAdvertisement(saved, actor);
+  }
   return saved;
 }
 
@@ -155,6 +191,8 @@ export async function publishAdvertisement(actor: ActorContext, id: string): Pro
     entityId: id,
     link: `/advertisements/${id}`,
   });
+  // New opportunity is live → broadcast the "new advertisement" email.
+  broadcastNewAdvertisement(updated, actor);
   return updated;
 }
 

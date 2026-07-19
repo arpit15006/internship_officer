@@ -105,8 +105,8 @@ export default function DashboardPage() {
             <p className="text-sm text-muted-foreground py-4 text-center">No recent activity.</p>
           ) : (
             <div className="space-y-3">
-              {recent.slice(0, 6).map((log) => (
-                <div key={log.id} className="text-xs space-y-0.5 border-b border-border/50 pb-2 last:border-0 last:pb-0">
+              {recent.slice(0, 6).map((log, i) => (
+                <div key={log.id ?? `${log.entity}-${log.timestamp}-${i}`} className="text-xs space-y-0.5 border-b border-border/50 pb-2 last:border-0 last:pb-0">
                   <div className="flex items-center justify-between">
                     <span className="font-medium text-foreground uppercase tracking-wider text-[10px] bg-muted px-1.5 py-0.5 rounded border">
                       {log.action.replaceAll("_", " ")}

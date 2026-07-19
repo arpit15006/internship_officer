@@ -1,13 +1,28 @@
 # Internship Cell Management Portal (ICMP)
 
-A production-grade, enterprise Internship Cell Portal for an institution's internship
-cell officer — security-first, fully auditable, with complete action history, defensive
-backend validation, email traceability, role isolation, and a clean path to MongoDB.
+The TEC (Technical Events Cell) Portal — **primary business owner of
+the internship recruitment lifecycle** in the four-portal system (Student · Coordinator ·
+TEC · Admin), all sharing one MongoDB database (`parul_internship_system`).
+Security-first, fully auditable, with complete action history, defensive backend
+validation, email traceability, and correct cross-portal ownership.
 
-Runs on **mock JSON data** now; swapping to **MongoDB** later requires no business-logic
-changes (see [Switching to MongoDB](#switching-to-mongodb-later)).
+Runs on **MongoDB** (`env.db = 'mongo'`). Owns `advertisements` + `applications` +
+the internship lifecycle + document generation; reads `students`/`trainings`; projects
+`applications.status` from Coordinator training events.
 
-> Single user role: **Internship Cell Officer**. No student / coordinator / admin access.
+> **Status: feature-complete and frozen** — bug fixes, dependency updates, and
+> maintenance only.
+
+## Documentation
+
+| Doc | Contents |
+|---|---|
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Overview, responsibilities, ownership, workflow, cross-portal integration, folder structure |
+| [docs/API.md](docs/API.md) | Endpoints: advertisements, applications, student-facing writes/documents, dashboard, reports |
+| [docs/ENVIRONMENT.md](docs/ENVIRONMENT.md) | Every environment variable |
+| [docs/DATABASE.md](docs/DATABASE.md) | Collections, indexes, relationships, event synchronization |
+| [docs/SECURITY.md](docs/SECURITY.md) | Auth, authorization, rate limiting, validation, headers, cookies, audit, residual risks |
+| [docs/MAINTENANCE.md](docs/MAINTENANCE.md) | Applied changes, deferred cleanup, cross-portal invariants, technical debt |
 
 ---
 

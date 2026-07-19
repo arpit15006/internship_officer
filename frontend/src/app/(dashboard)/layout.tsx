@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { Loader2 } from "lucide-react";
 import { DesktopSidebar } from "@/components/shell/sidebar";
 import { Navbar } from "@/components/shell/navbar";
+import { PageTransition } from "@/components/page-transition";
 import { useMe } from "@/lib/queries/auth";
 
 /**
@@ -34,7 +35,9 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       <div className="flex min-w-0 flex-1 flex-col">
         <Navbar />
         <main className="flex-1 px-4 py-6 sm:px-6 lg:px-8">
-          <div className="mx-auto w-full max-w-7xl space-y-6">{children}</div>
+          <div className="mx-auto w-full max-w-7xl">
+            <PageTransition className="space-y-6">{children}</PageTransition>
+          </div>
         </main>
       </div>
     </div>

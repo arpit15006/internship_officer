@@ -17,6 +17,9 @@ import { AppError, NotFoundError } from '../utils/errors';
 import { recordAudit } from './auditService';
 import { notify } from './notificationService';
 import { autoNotifyStudent, forwardToCoordinator } from './emailService';
+import { sendTemplateEmail } from '../email/mailer';
+import type { EmailAttachment } from '../email/provider';
+import { generateOfferLetter, readDocument } from './documentService';
 import type { ActorContext } from './context';
 
 export interface ApplicationDetail extends Application {
@@ -119,7 +122,23 @@ export async function shortlistApplication(
   });
 
   if (input.notifyStudent) {
-    await autoNotifyStudent(actor, updated, 'interview_call');
+    // Owner-placed lifecycle email: interview scheduled → student, with the
+    // actual scheduled details. Best-effort, never blocks the transition.
+    void sendTemplateEmail({
+      to: updated.email,
+      toName: updated.studentName,
+      template: 'interview_scheduled',
+      applicationId: id,
+      actor,
+      data: {
+        name: updated.studentName,
+        role: updated.advertisementTitle,
+        department: updated.department,
+        interviewDate: interviewDetails.date,
+        interviewTime: interviewDetails.time,
+        venue: interviewDetails.venue,
+      },
+    });
   }
 
   return updated;
@@ -253,6 +272,20 @@ export async function completeInterview(
     link: `/applications/${id}`,
   });
 
+  // Owner-placed lifecycle email: selected for training → student.
+  void sendTemplateEmail({
+    to: updated.email,
+    toName: updated.studentName,
+    template: 'selected_for_training',
+    applicationId: id,
+    actor,
+    data: {
+      name: updated.studentName,
+      role: updated.advertisementTitle,
+      department: updated.department,
+    },
+  });
+
   return updated;
 }
 
@@ -333,7 +366,37 @@ export async function readyToJoinApplication(
     link: `/applications/${id}`,
   });
 
-  await autoNotifyStudent(actor, updated, 'offer_letter');
+  // Owner-placed lifecycle email: offer letter → student, with the generated
+  // Offer Letter PDF attached. Best-effort; never blocks the transition.
+  void (async () => {
+    const attachments: EmailAttachment[] = [];
+    try {
+      const ref = await generateOfferLetter(updated as unknown as Record<string, unknown>, actor.userId);
+      attachments.push({
+        filename: ref.fileName,
+        content: await readDocument(ref),
+        contentType: 'application/pdf',
+      });
+    } catch {
+      /* attachment optional — send without it */
+    }
+    await sendTemplateEmail({
+      to: updated.email,
+      toName: updated.studentName,
+      template: 'offer_letter',
+      applicationId: id,
+      actor,
+      attachments,
+      data: {
+        name: updated.studentName,
+        role: updated.advertisementTitle,
+        department: updated.department,
+        joiningDate: joiningDetails.startDate,
+        reportingLocation: joiningDetails.reportingVenue,
+        reportingTime: joiningDetails.joiningTime,
+      },
+    });
+  })();
 
   await recordAudit({
     actor,

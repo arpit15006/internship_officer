@@ -9,7 +9,7 @@ import type {
 import { repos } from '../repositories';
 import { env } from '../config/env';
 import { logger } from '../config/logger';
-import { emailProvider } from '../email/provider';
+import { sendWithRetry } from '../email/mailer';
 import { renderTemplate } from '../email/templates';
 import { makeId, nowIso } from '../utils/ids';
 import { sanitizeText } from '../utils/sanitize';
@@ -52,7 +52,7 @@ export async function dispatchTemplateEmail(params: {
     : rendered.html;
   const text = params.messageOverride ? sanitizeText(params.messageOverride) : rendered.text;
 
-  const result = await emailProvider.send({ to: app.email, subject, html, text });
+  const result = await sendWithRetry({ to: app.email, subject, html, text });
 
   const log: EmailLog = {
     id: makeId('eml'),
@@ -67,6 +67,9 @@ export async function dispatchTemplateEmail(params: {
     deliveryStatus: result.status,
     previewUrl: result.previewUrl,
     error: result.error,
+    provider: env.email.provider,
+    messageId: result.messageId,
+    retryCount: result.retryCount,
   };
 
   // Always log — even failures. Email logs are never deleted.
@@ -165,7 +168,7 @@ export async function forwardToCoordinator(
     </body></html>`;
     const text = `Shortlisted candidate forwarded\n\n${app.studentName} (${app.enrollmentNumber})\n${app.department} · CGPA ${app.cgpa}\nPosition: ${role}\nEmail: ${app.email} · Phone: ${app.phone}\n\nForwarded by ${actor.userName}, Internship Cell.`;
 
-    const result = await emailProvider.send({ to: env.email.coordinator, subject, html, text });
+    const result = await sendWithRetry({ to: env.email.coordinator, subject, html, text });
 
     const log: EmailLog = {
       id: makeId('eml'),
@@ -180,6 +183,9 @@ export async function forwardToCoordinator(
       deliveryStatus: result.status,
       previewUrl: result.previewUrl,
       error: result.error,
+      provider: env.email.provider,
+      messageId: result.messageId,
+      retryCount: result.retryCount,
     };
     await repos.emails.append(log);
     await recordAudit({

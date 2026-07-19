@@ -16,13 +16,27 @@ export const env = {
   nodeEnv: process.env.NODE_ENV ?? 'development',
   isProd: process.env.NODE_ENV === 'production',
   frontendOrigin: process.env.FRONTEND_ORIGIN ?? 'http://localhost:3000',
+  // Student Portal frontends (Vite) allowed to call the student-facing routes.
+  studentOrigins: (process.env.STUDENT_ORIGIN ??
+    'http://localhost:5173,http://localhost:5174,http://localhost:5175')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean),
 
   jwt: {
-    accessSecret: required('JWT_ACCESS_SECRET', 'dev_access_secret_change_me'),
-    refreshSecret: required('JWT_REFRESH_SECRET', 'dev_refresh_secret_change_me'),
+    // REQUIRED — the server must never run with default authentication secrets
+    // (parity with the Student & Coordinator portals). Fails fast if missing.
+    accessSecret: required('JWT_ACCESS_SECRET'),
+    refreshSecret: required('JWT_REFRESH_SECRET'),
     accessTtl: process.env.ACCESS_TOKEN_TTL ?? '15m',
     refreshTtl: process.env.REFRESH_TOKEN_TTL ?? '7d',
   },
+  // Shared secret used to VERIFY student access tokens minted by the Student
+  // Portal backend. REQUIRED — must EXACTLY match the Student backend's
+  // JWT_ACCESS_SECRET. Fails fast (no default) so a misconfigured cross-portal
+  // auth contract is caught at startup instead of silently 401-ing every
+  // student apply/withdraw/document request.
+  studentJwtAccessSecret: required('STUDENT_JWT_ACCESS_SECRET'),
   bcryptRounds: parseInt(process.env.BCRYPT_ROUNDS ?? '12', 10),
 
   seed: {
@@ -38,11 +52,24 @@ export const env = {
   email: {
     host: process.env.SMTP_HOST ?? '',
     port: process.env.SMTP_PORT ? parseInt(process.env.SMTP_PORT, 10) : 0,
+    // SMTP_SECURE overrides the port-based heuristic (true => 465/implicit TLS).
+    secure: process.env.SMTP_SECURE
+      ? process.env.SMTP_SECURE === 'true'
+      : parseInt(process.env.SMTP_PORT ?? '0', 10) === 465,
     user: process.env.SMTP_USER ?? '',
     pass: process.env.SMTP_PASS ?? '',
-    from: process.env.EMAIL_FROM ?? 'Internship Cell <no-reply@icmp.local>',
+    from:
+      process.env.MAIL_FROM ??
+      process.env.EMAIL_FROM ??
+      'Internship Management System <no-reply@icmp.local>',
     // Authority/coordinator address that shortlisted applications are forwarded to.
     coordinator: process.env.COORDINATOR_EMAIL ?? 'coordinator@icmp.local',
+    // Broadcast address that "new advertisement" emails are sent to. For now a
+    // single inbox; replace with the college's universal (fan-out) address via
+    // ADVERTISEMENT_BROADCAST_EMAIL in .env — no code change needed.
+    adBroadcast: process.env.ADVERTISEMENT_BROADCAST_EMAIL ?? 'arpit6814@gmail.com',
+    // Human-readable provider label recorded on every email log entry.
+    provider: process.env.SMTP_HOST ? 'gmail-smtp' : 'ethereal',
   },
 };
 
@@ -56,3 +83,5 @@ export const cookieOptions = {
 
 export const ACCESS_COOKIE = 'icmp_access';
 export const REFRESH_COOKIE = 'icmp_refresh';
+// Cookie minted by the Student Portal backend, sent on student-facing requests.
+export const STUDENT_ACCESS_COOKIE = 'student_access';

@@ -90,7 +90,22 @@ export function toApplication(
   const email = (d.email as string) ?? student?.email ?? '';
   const phone =
     (d.phone as string) ?? student?.contactNumber ?? student?.phone ?? '';
-  const cgpa = (d.cgpa as number) ?? student?.cgpa ?? 0;
+  // CGPA / attendance priority: explicit persisted field → joined student
+  // profile → what the student typed on the application form (formData). The
+  // top-level fields default to a stored 0, and `??` treats 0 as a real value,
+  // so we must skip 0/blank and fall through to the form value. A genuine CGPA
+  // or attendance of exactly 0 is "not recorded" in this domain, so this is safe.
+  const fd = (d.formData as Record<string, any> | undefined) || {};
+  const firstPositive = (...vals: unknown[]): number => {
+    for (const v of vals) {
+      if (v == null || v === '') continue;
+      const n = Number(v);
+      if (Number.isFinite(n) && n > 0) return n;
+    }
+    return 0;
+  };
+  const cgpa = firstPositive(d.cgpa, student?.cgpa, fd.cgpa);
+  const attendance = firstPositive(d.attendance, fd.attendance);
 
   let education = (d.education as Application['education']) ?? [];
   if (education.length === 0 && d.formData) {
@@ -143,7 +158,7 @@ export function toApplication(
     phone,
     department: department as Application['department'],
     cgpa,
-    attendance: (d.attendance as number) ?? 0,
+    attendance,
     education,
     references,
     resume: (d.resume as Application['resume']) ?? null,

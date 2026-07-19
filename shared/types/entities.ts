@@ -252,6 +252,10 @@ export interface EmailLog {
   deliveryStatus: EmailDeliveryStatus;
   previewUrl: string | null;
   error: string | null;
+  // Shared email-service delivery metadata.
+  provider?: string;
+  messageId?: string | null;
+  retryCount?: number;
 }
 
 // ---------------------------------------------------------------------------

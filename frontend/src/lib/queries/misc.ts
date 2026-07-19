@@ -79,3 +79,17 @@ export function useMarkAllNotificationsRead() {
     onSuccess: () => qc.invalidateQueries({ queryKey: ["notifications"] }),
   });
 }
+
+// --- Departments (read-only, Admin-owned) ------------------------------------
+export interface DepartmentOption {
+  id: string;
+  name: string;
+  code: string;
+}
+export function useDepartments() {
+  return useQuery({
+    queryKey: ["departments"],
+    queryFn: () => api.get<DepartmentOption[]>("/departments"),
+    staleTime: 5 * 60_000,
+  });
+}

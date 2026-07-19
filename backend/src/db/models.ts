@@ -74,7 +74,7 @@ const advertisementSchema = new Schema(
   {
     id: { type: String, required: true, unique: true, index: true },
     title: { type: String, required: true },
-    department: { type: String, enum: DEPARTMENTS, required: true },
+    department: { type: String, required: true },
     vacancy: { type: Number, required: true },
     stipend: { type: String, default: '' },
     duration: { type: String, default: '' },
@@ -199,6 +199,19 @@ const applicationSchema = new Schema(
   },
   { ...baseOptions, strict: false },
 );
+// Race-safe guard against duplicate applications for the same student+advert.
+// Partial so it only applies to docs that have both keys (never clobbers
+// sibling shapes / nulls). Backs the app-level dup-check with a DB constraint.
+applicationSchema.index(
+  { advertisementId: 1, studentId: 1 },
+  {
+    unique: true,
+    partialFilterExpression: {
+      advertisementId: { $exists: true },
+      studentId: { $exists: true },
+    },
+  },
+);
 export const ApplicationModel = makeModel<Application>('Application', applicationSchema, 'applications');
 
 // SHARED students collection (friend's schema). Read-only join source for
@@ -271,6 +284,10 @@ const emailSchema = new Schema(
     deliveryStatus: { type: String, enum: EMAIL_DELIVERY_STATUSES, required: true },
     previewUrl: { type: String, default: null },
     error: { type: String, default: null },
+    // Shared email-service delivery metadata.
+    provider: { type: String, default: 'smtp' },
+    messageId: { type: String, default: null },
+    retryCount: { type: Number, default: 0 },
   },
   baseOptions,
 );
@@ -288,6 +305,10 @@ const notificationSchema = new Schema(
     entityId: { type: String, default: null },
     link: { type: String, default: null },
     read: { type: Boolean, default: false, index: true },
+    // Optional recipient targeting so student-facing notifications reach the
+    // right student's feed in the shared notifications collection.
+    recipientId: { type: String, default: null, index: true },
+    studentId: { type: String, default: null },
     createdAt: { type: String, required: true },
   },
   baseOptions,

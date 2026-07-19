@@ -178,7 +178,7 @@ function TemplatePicker({
     <div className="space-y-2.5">
       <Label className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">Select Template</Label>
       <div className="flex flex-col gap-2">
-        {EMAIL_TEMPLATES.map((t) => {
+        {EMAIL_TEMPLATES.filter((t) => TEMPLATE_META[t]).map((t) => {
           const meta = TEMPLATE_META[t];
           const Icon = meta.icon;
           const active = t === value;

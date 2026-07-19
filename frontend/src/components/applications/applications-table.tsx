@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useDepartments } from "@/lib/queries/misc";
 import { useRouter } from "next/navigation";
 import { Search, MoreHorizontal, Star, X, CheckCircle2, FileText } from "lucide-react";
 import { toast } from "sonner";
@@ -84,6 +85,9 @@ export function ApplicationsTable({
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState<string>(ALL);
   const [department, setDepartment] = useState<string>(ALL);
+  const { data: deptData } = useDepartments();
+  const deptNames = deptData?.length ? deptData.map((d) => d.name) : [...DEPARTMENTS];
+  const deptItems: Record<string, string> = { [ALL]: "All departments", ...Object.fromEntries(deptNames.map((d) => [d, d])) };
   const [cgpaMin, setCgpaMin] = useState("");
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
@@ -153,11 +157,11 @@ export function ApplicationsTable({
               </SelectContent>
             </Select>
           ) : null}
-          <Select items={DEPT_ITEMS} value={department} onValueChange={(v) => { setDepartment(v ?? ALL); setPage(1); }}>
+          <Select items={deptItems} value={department} onValueChange={(v) => { setDepartment(v ?? ALL); setPage(1); }}>
             <SelectTrigger className="w-36 shrink-0" aria-label="Filter by department"><SelectValue /></SelectTrigger>
             <SelectContent className="min-w-56">
               <SelectItem value={ALL}>All departments</SelectItem>
-              {DEPARTMENTS.map((d) => <SelectItem key={d} value={d}>{d}</SelectItem>)}
+              {deptNames.map((d) => <SelectItem key={d} value={d}>{d}</SelectItem>)}
             </SelectContent>
           </Select>
           <Input

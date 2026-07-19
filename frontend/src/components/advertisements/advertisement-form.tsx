@@ -40,6 +40,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { ApiError } from "@/lib/api";
+import { useDepartments } from "@/lib/queries/misc";
 
 const DRAFT_KEY = "icmp:ad-draft";
 
@@ -62,8 +63,12 @@ export function AdvertisementForm({
   const firstLoad = useRef(true);
   const schema = mode === "edit" ? editAdvertisementSchema : createAdvertisementSchema;
 
+  // Departments come from the Admin-owned collection (dynamic), falling back to
+  // the static list only if the API returns nothing.
+  const { data: departmentsData } = useDepartments();
+
   const baseDefaults: AdFormValues = {
-    department: initial?.department ?? DEPARTMENTS[0],
+    department: initial?.department ?? "",
     title: initial?.title ?? "",
     vacancy: initial?.vacancy ?? 1,
     stipend: initial?.stipend ?? "",
@@ -110,6 +115,25 @@ export function AdvertisementForm({
     resolver: zodResolver(schema) as never,
     defaultValues: initialValues,
   });
+
+  // Department options: Admin-owned departments (fallback to the static list if
+  // the API is empty). Always include the currently-selected value so editing an
+  // ad whose department is no longer listed still shows it.
+  const fetchedDepts = (departmentsData ?? []).map((d) => d.name).filter(Boolean);
+  const deptBase = fetchedDepts.length ? fetchedDepts : [...DEPARTMENTS];
+  const currentDept = watch("department");
+  const deptOptions =
+    currentDept && !deptBase.includes(currentDept) ? [currentDept, ...deptBase] : deptBase;
+
+  // On CREATE, once departments load, default to the first one if nothing valid
+  // is selected yet (the static "Computer Science" default won't be in the list).
+  useEffect(() => {
+    if (mode !== "create" || !departmentsData) return;
+    const list = fetchedDepts.length ? fetchedDepts : [...DEPARTMENTS];
+    const cur = watch("department");
+    if (!cur || !list.includes(cur)) setValue("department", list[0], { shouldValidate: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [departmentsData, mode]);
 
   // Notify once when a draft was restored (the values were already merged into
   // the form's initial state above — no reset() needed).
@@ -189,15 +213,18 @@ export function AdvertisementForm({
 
           <div className="space-y-1.5">
             <Label htmlFor="department">Department *</Label>
-            <Select
-              defaultValue={initialValues.department}
-              onValueChange={(v) => setValue("department", v as (typeof DEPARTMENTS)[number], { shouldDirty: true })}
-            >
-              <SelectTrigger id="department"><SelectValue /></SelectTrigger>
-              <SelectContent>
-                {DEPARTMENTS.map((d) => <SelectItem key={d} value={d}>{d}</SelectItem>)}
-              </SelectContent>
-            </Select>
+            <Controller
+              control={control}
+              name="department"
+              render={({ field }) => (
+                <Select value={field.value || ""} onValueChange={field.onChange}>
+                  <SelectTrigger id="department"><SelectValue placeholder="Select a department" /></SelectTrigger>
+                  <SelectContent>
+                    {deptOptions.map((d) => <SelectItem key={d} value={d}>{d}</SelectItem>)}
+                  </SelectContent>
+                </Select>
+              )}
+            />
             <FieldError msg={errors.department?.message} />
           </div>
 

@@ -61,6 +61,36 @@ const RESOURCE: Record<string, string> = {
 };
 
 let started = false;
+let reconnectAttempts = 0;
+let streamStartedAt = 0;
+
+/**
+ * Persist the workflow projection: when the Coordinator writes trainings.status,
+ * TEC (the owner of `applications`) advances applications.status. This is the
+ * physical, event-synchronized status the finalized architecture requires — the
+ * Coordinator never writes applications; TEC projects the training event here.
+ * Only advances within the training phase; never clobbers later/terminal states.
+ */
+async function projectTrainingStatus(fullDoc: unknown): Promise<void> {
+  const db = mongoose.connection.db;
+  const doc = fullDoc as { id?: string; applicationId?: string; status?: string; trainingStatus?: string } | undefined;
+  if (!db || !doc) return;
+  const appId = doc.applicationId || doc.id;
+  if (!appId) return;
+  const tStatus = String(doc.status ?? doc.trainingStatus ?? '').toUpperCase();
+  let next: string | null = null;
+  if (tStatus === 'ACTIVE') next = 'Training In Progress';
+  else if (tStatus === 'COMPLETED') next = 'Training Completed';
+  if (!next) return;
+  const allowedFrom =
+    next === 'Training In Progress'
+      ? ['Selected For Training']
+      : ['Selected For Training', 'Training In Progress'];
+  await db.collection('applications').updateOne(
+    { $or: [{ id: appId }, { applicationId: appId }], status: { $in: allowedFrom } },
+    { $set: { status: next, updatedAt: new Date().toISOString() } },
+  );
+}
 
 export function startChangeStream(): void {
   if (started) return;
@@ -70,6 +100,7 @@ export function startChangeStream(): void {
     return;
   }
   started = true;
+  streamStartedAt = Date.now();
 
   const stream = db.watch([], { fullDocument: 'updateLookup' });
 
@@ -100,6 +131,10 @@ export function startChangeStream(): void {
         if (appId) {
           emitChange({ resource: 'applications', action: 'update', id: appId });
         }
+        // Persist the workflow projection onto applications.status (owned here).
+        void projectTrainingStatus(c.fullDocument).catch((err) =>
+          logger.error('training status projection failed', { err }),
+        );
       }
     }
   });
@@ -107,8 +142,15 @@ export function startChangeStream(): void {
   stream.on('error', (err: unknown) => {
     logger.error('change stream error', { err });
     started = false;
-    // Attempt to resume after a short delay.
-    setTimeout(() => startChangeStream(), 3000);
+    // If the stream had been healthy for a while, treat this as a fresh failure
+    // so a long-lived stream doesn't inherit a huge backoff from old blips.
+    if (Date.now() - streamStartedAt > 60_000) reconnectAttempts = 0;
+    reconnectAttempts += 1;
+    // Exponential backoff + jitter — avoids a reconnect storm hammering Atlas
+    // (all portals retrying at a fixed 3s amplifies M0 TLS handshake failures).
+    const delay = Math.min(3000 * 2 ** (reconnectAttempts - 1), 60_000) + Math.floor(Math.random() * 1000);
+    logger.warn(`change stream reconnect in ${delay}ms (attempt ${reconnectAttempts})`);
+    setTimeout(() => startChangeStream(), delay);
   });
 
   logger.info('MongoDB change stream started (real-time sync active)');

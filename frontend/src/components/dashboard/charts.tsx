@@ -16,17 +16,19 @@ import {
 import type { ChartDatum } from "@icmp/shared";
 import { Card } from "@/components/ui/card";
 
+// Lead with --primary (the button indigo) so the dominant series matches the
+// portal's accent; the rest provide distinct categories.
 const CHART_COLORS = [
-  "var(--chart-1)",
+  "var(--primary)",
   "var(--chart-2)",
   "var(--chart-3)",
-  "var(--chart-4)",
   "var(--chart-5)",
-  "#8b5cf6",
+  "var(--chart-1)",
   "#0ea5e9",
   "#10b981",
   "#f59e0b",
   "#ec4899",
+  "#8b5cf6",
 ];
 
 function ChartCard({
@@ -106,7 +108,7 @@ export function ApplicationsPerAdChart({ data }: { data: ChartDatum[] }) {
             formatter={(value) => [value as number, "Applications"]}
             labelFormatter={(label) => String(label).replace(" · ", " — ")}
           />
-          <Bar dataKey="value" fill="var(--chart-1)" radius={[0, 4, 4, 0]} maxBarSize={20}>
+          <Bar dataKey="value" fill="var(--primary)" radius={[0, 4, 4, 0]} maxBarSize={20}>
             <LabelList
               dataKey="value"
               position="right"

@@ -6,7 +6,9 @@ import { logger } from '../config/logger';
 
 export function notFoundHandler(_req: Request, res: Response) {
   const body: ApiError = { success: false, message: 'Route not found' };
-  res.status(404).json(body);
+  // `error` mirrors `message` so cross-portal SPA clients (which read `error`)
+  // get the same text; `message` is retained for TEC's own frontend.
+  res.status(404).json({ ...body, error: body.message });
 }
 
 /**
@@ -27,7 +29,7 @@ export function errorHandler(
     if (err.statusCode >= 500) {
       logger.error('operational 5xx', { err, path: req.path });
     }
-    return res.status(err.statusCode).json(body);
+    return res.status(err.statusCode).json({ ...body, error: body.message });
   }
 
   logger.error('unhandled error', {
@@ -38,5 +40,5 @@ export function errorHandler(
   });
 
   const body: ApiError = { success: false, message: GENERIC_ERROR_MESSAGE };
-  return res.status(500).json(body);
+  return res.status(500).json({ ...body, error: body.message });
 }

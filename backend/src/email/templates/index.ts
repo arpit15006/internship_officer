@@ -1,9 +1,26 @@
 import type { Advertisement, Application, EmailTemplate } from '@icmp/shared';
+import { renderLifecycleTemplate, type TemplateData } from './registry';
 
 export interface RenderedEmail {
   subject: string;
   html: string;
   text: string;
+}
+
+/** Map an application (+ its advertisement) onto the generic template data shape. */
+function appToTemplateData(app: Application, ad: Advertisement | null): TemplateData {
+  const anyAd = (ad ?? {}) as Record<string, unknown>;
+  return {
+    name: app.studentName,
+    role: ad?.title ?? app.advertisementTitle,
+    company: (anyAd.company as string) ?? (anyAd.organization as string) ?? '',
+    department: ad?.department ?? app.department,
+    enrollmentNumber: app.enrollmentNumber,
+    email: app.email,
+    interviewDate: (anyAd.interviewDate as string)?.slice(0, 10),
+    interviewTime: anyAd.interviewTime as string,
+    venue: anyAd.venue as string,
+  };
 }
 
 function layout(title: string, bodyHtml: string): string {
@@ -94,6 +111,14 @@ export function renderTemplate(
         p(`We will notify you about the outcome and any subsequent rounds soon.`) +
         p(`Best regards,<br/>Internship Cell`);
       break;
+  }
+
+  // Templates not handled by the legacy switch (offer_letter, welcome, and every
+  // new lifecycle template) are rendered by the shared branded registry. This
+  // fixes the previous offer_letter case which rendered an empty subject/body.
+  if (!subject) {
+    const rendered = renderLifecycleTemplate(template, appToTemplateData(app, ad));
+    if (rendered) return rendered;
   }
 
   const html = layout(subject, body);

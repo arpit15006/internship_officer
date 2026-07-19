@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { Plus, MoreHorizontal, Search, Eye, Pencil, Archive, Lock, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { ADVERTISEMENT_STATUSES, DEPARTMENTS, type AdvertisementStatus } from "@icmp/shared";
+import { useDepartments } from "@/lib/queries/misc";
 import { PageHeader } from "@/components/page-header";
 import { StatusBadge } from "@/components/status-badge";
 import { EmptyState } from "@/components/empty-state";
@@ -66,6 +67,14 @@ export default function AdvertisementsPage() {
   const [status, setStatus] = useState<string>(ALL);
   const [department, setDepartment] = useState<string>(ALL);
   const [confirm, setConfirm] = useState<{ id: string; action: "delete" } | null>(null);
+
+  // Departments come from the Admin-owned collection (fallback to static list).
+  const { data: deptData } = useDepartments();
+  const deptNames = deptData?.length ? deptData.map((d) => d.name) : [...DEPARTMENTS];
+  const deptItems: Record<string, string> = {
+    [ALL]: "All departments",
+    ...Object.fromEntries(deptNames.map((d) => [d, d])),
+  };
 
   const { data, isLoading } = useAdvertisements({
     page,
@@ -129,13 +138,13 @@ export default function AdvertisementsPage() {
               ))}
             </SelectContent>
           </Select>
-          <Select items={DEPT_ITEMS} value={department} onValueChange={(v) => { setDepartment(v ?? ALL); setPage(1); }}>
+          <Select items={deptItems} value={department} onValueChange={(v) => { setDepartment(v ?? ALL); setPage(1); }}>
             <SelectTrigger className="w-full sm:w-52" aria-label="Filter by department">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
               <SelectItem value={ALL}>All departments</SelectItem>
-              {DEPARTMENTS.map((d) => (
+              {deptNames.map((d) => (
                 <SelectItem key={d} value={d}>{d}</SelectItem>
               ))}
             </SelectContent>

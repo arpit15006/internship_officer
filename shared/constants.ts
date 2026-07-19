@@ -62,11 +62,27 @@ export type RejectionReason = (typeof REJECTION_REASONS)[number];
 // Email templates
 // ---------------------------------------------------------------------------
 export const EMAIL_TEMPLATES = [
+  // Legacy officer-driven templates (kept for backward compatibility).
   'shortlist',
   'interview_call',
   'rejection',
   'round_completion',
   'offer_letter',
+  // Lifecycle templates served by the shared Nodemailer email service.
+  'welcome',
+  'account_created',
+  'password_reset',
+  'application_submitted',
+  'new_application',
+  'new_advertisement',
+  'interview_scheduled',
+  'interview_reminder',
+  'selected_for_training',
+  'training_started',
+  'training_updated',
+  'training_completed',
+  'ready_to_join',
+  'completion_certificate',
 ] as const;
 export type EmailTemplate = (typeof EMAIL_TEMPLATES)[number];
 
@@ -76,6 +92,20 @@ export const EMAIL_TEMPLATE_LABELS: Record<EmailTemplate, string> = {
   rejection: 'Rejection Email',
   round_completion: 'Round Completion Email',
   offer_letter: 'Offer Letter Email',
+  welcome: 'Welcome Email',
+  account_created: 'Account Created Email',
+  password_reset: 'Password Reset Email',
+  application_submitted: 'Application Submitted Email',
+  new_application: 'New Application Alert',
+  new_advertisement: 'New Advertisement Broadcast',
+  interview_scheduled: 'Interview Scheduled Email',
+  interview_reminder: 'Interview Reminder Email',
+  selected_for_training: 'Selected For Training Email',
+  training_started: 'Training Started Email',
+  training_updated: 'Training Updated Email',
+  training_completed: 'Training Completed Email',
+  ready_to_join: 'Ready To Join Email',
+  completion_certificate: 'Completion Certificate Email',
 };
 
 // ---------------------------------------------------------------------------
@@ -93,6 +123,8 @@ export const AUDIT_ACTIONS = [
   'ADVERTISEMENT_CLOSED',
   'ADVERTISEMENT_ARCHIVED',
   'ADVERTISEMENT_DELETED',
+  'APPLICATION_SUBMITTED',
+  'APPLICATION_WITHDRAWN',
   'APPLICATION_SHORTLISTED',
   'APPLICATION_REJECTED',
   'APPLICATION_UNDER_REVIEW',

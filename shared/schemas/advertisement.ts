@@ -1,8 +1,5 @@
 import { z } from 'zod';
-import {
-  ADVERTISEMENT_STATUSES,
-  DEPARTMENTS,
-} from '../constants';
+import { ADVERTISEMENT_STATUSES } from '../constants';
 import {
   futureDate,
   isoDate,
@@ -18,7 +15,9 @@ import {
  * Mirrors the PRD "Create Advertisement" fields and validation rules.
  */
 export const createAdvertisementSchema = z.object({
-  department: z.enum(DEPARTMENTS),
+  // Departments are owned by the Admin portal (dynamic), so accept any
+  // non-empty department name rather than a fixed enum.
+  department: requiredText('Department', 1, 120),
   title: requiredText('Internship Title', 3, 150),
   vacancy: z.coerce
     .number({ invalid_type_error: 'Vacancy must be a number' })
@@ -51,7 +50,7 @@ export type CreateAdvertisementInput = z.infer<typeof createAdvertisementSchema>
  */
 export const updateAdvertisementSchema = z
   .object({
-    department: z.enum(DEPARTMENTS).optional(),
+    department: noHtmlString(120).optional(),
     title: requiredText('Internship Title', 3, 150).optional(),
     vacancy: z.coerce.number().int().min(1).max(10000).optional(),
     stipend: noHtmlString(60).optional(),
@@ -79,7 +78,7 @@ export const advertisementStatusActionSchema = z.object({
 /** Query/filter params for GET /api/advertisements */
 export const advertisementQuerySchema = paginationQuery.extend({
   status: z.enum(ADVERTISEMENT_STATUSES).optional(),
-  department: z.enum(DEPARTMENTS).optional(),
+  department: noHtmlString(120).optional(),
   search: z.string().trim().max(120).optional(),
   includeDeleted: z.coerce.boolean().optional().default(false),
 });
