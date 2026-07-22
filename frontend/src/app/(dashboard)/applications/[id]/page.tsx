@@ -11,6 +11,11 @@ import { RejectDialog } from "@/components/applications/reject-dialog";
 import { ShortlistDialog } from "@/components/applications/shortlist-dialog";
 import { InterviewDialog } from "@/components/applications/interview-dialog";
 import { JoiningDialog } from "@/components/applications/joining-dialog";
+import {
+  Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
+} from "@/components/ui/dialog";
+import { Textarea } from "@/components/ui/textarea";
+import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -29,6 +34,8 @@ import {
   useShortlist,
   useInterviewComplete,
   useReadyToJoin,
+  useMarkJoined,
+  useTerminate,
 } from "@/lib/queries/applications";
 import { useRejectWithUndo } from "@/lib/use-reject-with-undo";
 import { apiUrl } from "@/lib/api";
@@ -93,11 +100,15 @@ export default function ApplicationDetailPage({
   const shortlist = useShortlist();
   const interviewComplete = useInterviewComplete();
   const readyToJoin = useReadyToJoin();
+  const markJoined = useMarkJoined();
+  const terminate = useTerminate();
   const { rejectWithUndo } = useRejectWithUndo();
   const [rejectOpen, setRejectOpen] = useState(false);
   const [shortlistOpen, setShortlistOpen] = useState(false);
   const [interviewOpen, setInterviewOpen] = useState(false);
   const [joiningOpen, setJoiningOpen] = useState(false);
+  const [terminateOpen, setTerminateOpen] = useState(false);
+  const [terminateReason, setTerminateReason] = useState("");
 
   if (isLoading) {
     return <div className="space-y-4"><Skeleton className="h-10 w-64" /><Skeleton className="h-96 w-full" /></div>;
@@ -147,6 +158,29 @@ export default function ApplicationDetailPage({
             >
               <CheckCircle2 className="h-4 w-4" /> Ready To Join
             </Button>
+            {app.status === "Ready To Join" ? (
+              <Button
+                className="cursor-pointer bg-emerald-600 hover:bg-emerald-700 text-white border-none"
+                disabled={markJoined.isPending}
+                onClick={() =>
+                  markJoined.mutate(app.id, {
+                    onSuccess: () => toast.success("Student marked as joined"),
+                    onError: (e) => toast.error(e instanceof Error ? e.message : "Failed"),
+                  })
+                }
+              >
+                <CheckCircle2 className="h-4 w-4" /> Mark Joined
+              </Button>
+            ) : null}
+            {app.status === "Joined" ? (
+              <Button
+                variant="outline"
+                className="cursor-pointer text-destructive"
+                onClick={() => setTerminateOpen(true)}
+              >
+                <X className="h-4 w-4" /> Terminate
+              </Button>
+            ) : null}
             <Button variant="outline" className="cursor-pointer text-destructive" onClick={() => setRejectOpen(true)}>
               <X className="h-4 w-4" /> Reject
             </Button>
@@ -349,6 +383,7 @@ export default function ApplicationDetailPage({
       <InterviewDialog
         open={interviewOpen}
         onOpenChange={setInterviewOpen}
+        advertisementId={app.advertisementId}
         loading={interviewComplete.isPending}
         onConfirm={(input) =>
           interviewComplete.mutate(
@@ -368,6 +403,47 @@ export default function ApplicationDetailPage({
           )
         }
       />
+      {/* Terminate (after joining) — reason is mandatory; student, TEC and the
+          department coordinator are all notified. */}
+      <Dialog open={terminateOpen} onOpenChange={(o) => { setTerminateOpen(o); if (!o) setTerminateReason(""); }}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Terminate Internship</DialogTitle>
+            <DialogDescription>
+              This closes the application permanently. The student, TEC and the department coordinator will be notified.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-1.5">
+            <Label htmlFor="terminate-reason">Reason *</Label>
+            <Textarea
+              id="terminate-reason"
+              value={terminateReason}
+              onChange={(e) => setTerminateReason(e.target.value)}
+              placeholder="State the reason for termination…"
+              className="h-24 resize-none"
+            />
+          </div>
+          <DialogFooter>
+            <Button variant="ghost" className="cursor-pointer" onClick={() => setTerminateOpen(false)}>Cancel</Button>
+            <Button
+              variant="destructive"
+              className="cursor-pointer"
+              disabled={terminate.isPending || terminateReason.trim().length < 3}
+              onClick={() =>
+                terminate.mutate(
+                  { id: app.id, reason: terminateReason.trim() },
+                  {
+                    onSuccess: () => { toast.success("Internship terminated"); setTerminateOpen(false); setTerminateReason(""); },
+                    onError: (e) => toast.error(e instanceof Error ? e.message : "Failed to terminate"),
+                  },
+                )
+              }
+            >
+              Terminate
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </>
   );
 }

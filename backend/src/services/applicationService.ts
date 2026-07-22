@@ -11,6 +11,7 @@ import {
 } from '@icmp/shared';
 import mongoose from 'mongoose';
 import { repos } from '../repositories';
+import { env } from '../config/env';
 import { makeId, nowIso } from '../utils/ids';
 import { sanitizeText } from '../utils/sanitize';
 import { AppError, NotFoundError } from '../utils/errors';
@@ -216,35 +217,28 @@ export async function completeInterview(
     throw new AppError('Only applications with scheduled interviews can be completed', 400);
   }
 
+  // TEC explicitly picks the ONE placement department this student trains in
+  // (radio in the interview-complete dialog). It must be one of the ad's
+  // placementDepartments — no automatic guessing.
   const db = mongoose.connection.db;
-  let cell = db ? await db.collection('cells').findOne({
-    $or: [
-      { officerId: actor.userId },
-      { loginId: actor.email || '' },
-      { coordinatorName: actor.userName }
-    ],
-    isDeleted: { $ne: true },
-  }) : null;
-
-  // The acting TEC officer may not own a cell (any internship_cell user can run
-  // interviews). Without a fallback the application would be assigned to no cell
-  // (assignedCellId=null) and become invisible to EVERY Coordinator Portal,
-  // which scopes strictly by assignedCellId. Route it to the cell responsible
-  // for the internship's department instead so a coordinator can pick it up.
-  if (!cell && db) {
+  const assignedDepartment = sanitizeText(input.assignedDepartment);
+  const advertisementId = (app as { advertisementId?: string }).advertisementId;
+  if (db && advertisementId) {
     const ad = await db.collection('advertisements').findOne({
-      $or: [{ id: (app as { advertisementId?: string }).advertisementId }, { advertisementId: (app as { advertisementId?: string }).advertisementId }],
+      $or: [{ id: advertisementId }, { advertisementId }],
     });
-    const depts = [ad?.department as string | undefined, (app as { department?: string }).department].filter(Boolean) as string[];
-    for (const d of depts) {
-      // Prefer a cell that actually has a coordinator able to log in and act.
-      cell =
-        (await db.collection('cells').findOne({ departments: d, isDeleted: { $ne: true }, coordinatorId: { $exists: true, $ne: null } })) ||
-        (await db.collection('cells').findOne({ departments: d, isDeleted: { $ne: true } }));
-      if (cell) break;
+    const allowed: string[] = (ad?.placementDepartments as string[] | undefined)?.length
+      ? (ad?.placementDepartments as string[])
+      : ad?.department
+        ? [ad.department as string]
+        : [];
+    if (allowed.length && !allowed.includes(assignedDepartment)) {
+      throw new AppError(
+        `Training department must be one of the advertisement's placement departments: ${allowed.join(', ')}`,
+        400,
+      );
     }
   }
-  const assignedCellId = cell ? String(cell.id || cell._id) : null;
 
   const interviewResult = {
     result: sanitizeText(input.result),
@@ -270,7 +264,7 @@ export async function completeInterview(
   const updated = await repos.applications.update(id, {
     status: APPLICATION_STATUS.SELECTED_FOR_TRAINING,
     interviewResult,
-    assignedCellId,
+    assignedDepartment,
     timeline: [...app.timeline, entry],
   });
   if (!updated) throw new NotFoundError('Application');
@@ -281,7 +275,7 @@ export async function completeInterview(
     entity: 'application',
     entityId: id,
     previousValue: { status: app.status },
-    newValue: { status: APPLICATION_STATUS.SELECTED_FOR_TRAINING, interviewResult, assignedCellId },
+    newValue: { status: APPLICATION_STATUS.SELECTED_FOR_TRAINING, interviewResult, assignedDepartment },
   });
 
   await notify({
@@ -434,6 +428,167 @@ export async function readyToJoinApplication(
     entityId: id,
     link: `/applications/${id}`,
   });
+
+  return updated;
+}
+
+// --- Mark Joined (student physically onboards for the internship) -------------
+export async function markJoined(actor: ActorContext, id: string): Promise<Application> {
+  const app = await repos.applications.findById(id);
+  if (!app) throw new NotFoundError('Application');
+  if (app.status === APPLICATION_STATUS.JOINED) return app;
+  if (app.status !== APPLICATION_STATUS.READY_TO_JOIN) {
+    throw new AppError('Only Ready To Join candidates can be marked as joined', 400);
+  }
+  const entry = timelineEntry(
+    'joined',
+    'Joined',
+    'Student onboarded — internship started.',
+    actor.userId,
+    actor.role,
+    '',
+    app.status,
+    APPLICATION_STATUS.JOINED,
+  );
+  const updated = await repos.applications.update(id, {
+    status: APPLICATION_STATUS.JOINED,
+    timeline: [...app.timeline, entry],
+  });
+  if (!updated) throw new NotFoundError('Application');
+  await recordAudit({
+    actor,
+    action: 'APPLICATION_JOINED' as never,
+    entity: 'application',
+    entityId: id,
+    previousValue: { status: app.status },
+    newValue: { status: APPLICATION_STATUS.JOINED },
+  });
+  await notify({
+    title: 'Student joined',
+    message: `${updated.studentName} has joined the internship.`,
+    type: 'system',
+    entityId: id,
+    link: `/applications/${id}`,
+  });
+  // TEC inbox milestone email #2 (college rule): student onboarded/joined.
+  void sendTemplateEmail({
+    to: env.email.coordinator,
+    toName: 'Internship Cell',
+    template: 'student_joined',
+    applicationId: id,
+    actor,
+    data: {
+      name: updated.studentName,
+      enrollmentNumber: updated.enrollmentNumber,
+      role: updated.advertisementTitle,
+      department: (updated as { assignedDepartment?: string | null }).assignedDepartment ?? updated.department,
+    },
+  });
+  return updated;
+}
+
+// --- Terminate (after joining; TEC-side action) ------------------------------
+export async function terminateApplication(
+  actor: ActorContext,
+  id: string,
+  input: { reason: string },
+): Promise<Application> {
+  const app = await repos.applications.findById(id);
+  if (!app) throw new NotFoundError('Application');
+  if (app.status === APPLICATION_STATUS.TERMINATED) return app;
+  if (app.status !== APPLICATION_STATUS.JOINED) {
+    throw new AppError('Only joined internships can be terminated', 400);
+  }
+
+  const reason = sanitizeText(input.reason);
+  const termination = { reason, terminatedAt: nowIso(), terminatedBy: actor.userId, byRole: actor.role };
+  const entry = timelineEntry(
+    'terminated',
+    'Terminated',
+    `Internship terminated by ${actor.userName} (Internship Cell). Reason: ${reason}`,
+    actor.userId,
+    actor.role,
+    reason,
+    app.status,
+    APPLICATION_STATUS.TERMINATED,
+    { termination },
+  );
+  const updated = await repos.applications.update(id, {
+    status: APPLICATION_STATUS.TERMINATED,
+    termination,
+    timeline: [...app.timeline, entry],
+  });
+  if (!updated) throw new NotFoundError('Application');
+
+  await recordAudit({
+    actor,
+    action: 'APPLICATION_TERMINATED' as never,
+    entity: 'application',
+    entityId: id,
+    previousValue: { status: app.status },
+    newValue: { status: APPLICATION_STATUS.TERMINATED, termination },
+  });
+  // In-portal notifications: TEC feed + the department coordinator's feed
+  // (the coordinator portal reads notifications by assignedDepartment).
+  await notify({
+    title: 'Internship terminated',
+    message: `${updated.studentName}'s internship was terminated. Reason: ${reason}`,
+    type: 'terminated',
+    entityId: id,
+    link: `/applications/${id}`,
+  });
+  const db = mongoose.connection.db;
+  const dept = (updated as { assignedDepartment?: string | null }).assignedDepartment;
+  if (db && dept) {
+    await db.collection('notifications').insertOne({
+      id: makeId('ntf'),
+      assignedDepartment: dept,
+      type: 'terminated',
+      title: 'Internship terminated',
+      message: `${updated.studentName}'s internship was terminated by the Internship Cell. Reason: ${reason}`,
+      read: false,
+      createdAt: nowIso(),
+    });
+  }
+
+  // Emails — student + the department coordinator (both always informed).
+  void sendTemplateEmail({
+    to: updated.email,
+    toName: updated.studentName,
+    template: 'terminated',
+    applicationId: id,
+    actor,
+    data: {
+      name: updated.studentName,
+      role: updated.advertisementTitle,
+      department: dept ?? updated.department,
+      terminatedBy: 'Internship Cell (TEC)',
+      reason,
+    },
+  });
+  if (db && dept) {
+    const coord = (await db
+      .collection('users')
+      .findOne({ role: 'coordinator', department: dept, isDeleted: { $ne: true } })) as
+      | { email?: string; name?: string }
+      | null;
+    if (coord?.email) {
+      void sendTemplateEmail({
+        to: coord.email,
+        toName: coord.name ?? 'Coordinator',
+        template: 'terminated',
+        applicationId: id,
+        actor,
+        data: {
+          name: coord.name ?? 'Coordinator',
+          role: updated.advertisementTitle,
+          department: dept,
+          terminatedBy: 'Internship Cell (TEC)',
+          reason,
+        },
+      });
+    }
+  }
 
   return updated;
 }

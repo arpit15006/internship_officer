@@ -1,6 +1,8 @@
 import mongoose from 'mongoose';
 import { logger } from '../config/logger';
 import { emitChange } from './io';
+import { sendTemplateEmail } from '../email/mailer';
+import { env } from '../config/env';
 
 /**
  * Watch the shared collections this portal cares about and broadcast a
@@ -86,10 +88,32 @@ async function projectTrainingStatus(fullDoc: unknown): Promise<void> {
     next === 'Training In Progress'
       ? ['Selected For Training']
       : ['Selected For Training', 'Training In Progress'];
-  await db.collection('applications').updateOne(
+  const res = await db.collection('applications').updateOne(
     { $or: [{ id: appId }, { applicationId: appId }], status: { $in: allowedFrom } },
     { $set: { status: next, updatedAt: new Date().toISOString() } },
   );
+  // TEC inbox milestone email #1 (college rule): a student finished training and
+  // is back with TEC for the internship decision. Fires only on the actual
+  // transition (modifiedCount) so replays/re-saves never duplicate the mail.
+  if (next === 'Training Completed' && res.modifiedCount > 0) {
+    const app = (await db
+      .collection('applications')
+      .findOne({ $or: [{ id: appId }, { applicationId: appId }] })) as Record<string, unknown> | null;
+    if (app) {
+      void sendTemplateEmail({
+        to: env.email.coordinator,
+        toName: 'Internship Cell',
+        template: 'training_completed',
+        applicationId: String(app.id ?? appId),
+        data: {
+          name: String(app.studentName ?? ''),
+          enrollmentNumber: String(app.enrollmentNumber ?? ''),
+          role: String(app.advertisementTitle ?? ''),
+          department: String(app.assignedDepartment ?? app.department ?? ''),
+        },
+      }).catch((err) => logger.error('training_completed TEC mail failed', { err, appId }));
+    }
+  }
 }
 
 export function startChangeStream(): void {

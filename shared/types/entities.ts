@@ -33,9 +33,37 @@ export type SafeUser = Omit<User, 'passwordHash'>;
 // ---------------------------------------------------------------------------
 // Advertisement
 // ---------------------------------------------------------------------------
+/**
+ * Audience targeting for the advertisement email broadcast: which institutes /
+ * academic departments (from the Admin-owned master data) should receive the
+ * announcement mail. Portal visibility is NOT affected — every student sees
+ * every ad; this only drives the group-alias email fan-out.
+ */
+export interface AdTargeting {
+  /** "Parul University" master toggle — everyone. */
+  allInstitutes: boolean;
+  institutes: Array<{
+    code: string;
+    /** true → the institute's all-students alias; false → listed departments only. */
+    allDepartments: boolean;
+    departments: string[];
+  }>;
+}
+
 export interface Advertisement extends BaseEntity {
   title: string;
+  /** Compat display snapshot — first placement department. */
   department: Department;
+  /**
+   * Administrative departments (of the 78) where the internship/training will
+   * actually happen. After the interview, TEC routes each selected student to
+   * ONE of these.
+   */
+  placementDepartments?: string[];
+  /** Email audience (institutes/academic depts). Absent → no targeting saved. */
+  targeting?: AdTargeting;
+  /** "Send email notification" toggle chosen at posting time. */
+  sendEmail?: boolean;
   vacancy: number;
   stipend: string;
   duration: string;
@@ -213,7 +241,17 @@ export interface Application extends BaseEntity {
   
   // References & Workflow Fields
   trainingId: string | null;
+  /** Legacy cell routing — superseded by assignedDepartment. */
   assignedCellId: string | null;
+  /** Administrative department (of the 78) chosen by TEC after the interview. */
+  assignedDepartment?: string | null;
+  /** Set when the internship is terminated after joining (TEC or department). */
+  termination?: {
+    reason: string;
+    terminatedAt: string;
+    terminatedBy: string;
+    byRole: string;
+  } | null;
   interviewDetails: InterviewDetails | null;
   interviewResult: InterviewResultInfo | null;
   joiningDetails: JoiningDetails | null;

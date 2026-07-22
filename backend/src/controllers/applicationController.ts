@@ -43,6 +43,16 @@ export async function interviewComplete(req: Request, res: Response) {
   return ok(res, app, 'Interview marked complete');
 }
 
+export async function markJoined(req: Request, res: Response) {
+  const app = await svc.markJoined(actorFrom(req), req.params.id);
+  ok(res, app);
+}
+
+export async function terminate(req: Request, res: Response) {
+  const app = await svc.terminateApplication(actorFrom(req), req.params.id, req.body);
+  ok(res, app);
+}
+
 export async function readyToJoin(req: Request, res: Response) {
   const app = await svc.readyToJoinApplication(
     actorFrom(req),

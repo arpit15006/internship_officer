@@ -51,8 +51,17 @@ export const interviewCompleteSchema = z.object({
   remarks: longText(2000).optional().default(''),
   recommendation: requiredText('Recommendation', 1, 500),
   decision: requiredText('Decision', 1, 100),
+  // The ONE placement department (of the ad's placementDepartments) this
+  // student is routed to for training — its coordinator takes over.
+  assignedDepartment: requiredText('Training department', 1, 160),
 });
 export type InterviewCompleteInput = z.infer<typeof interviewCompleteSchema>;
+
+/** Terminate a JOINED internship (TEC or the department) — reason mandatory. */
+export const terminateSchema = z.object({
+  reason: requiredText('Termination reason', 3, 1000),
+});
+export type TerminateInput = z.infer<typeof terminateSchema>;
 
 /** Ready to Join — start date, time, venue, instructions, offer notes. */
 export const readyToJoinSchema = z.object({

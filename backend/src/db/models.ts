@@ -75,6 +75,22 @@ const advertisementSchema = new Schema(
     id: { type: String, required: true, unique: true, index: true },
     title: { type: String, required: true },
     department: { type: String, required: true },
+    // Administrative departments (of the 78) where the internship happens —
+    // the post-interview routing radio picks ONE of these per student.
+    placementDepartments: { type: [String], default: [] },
+    // Email-audience targeting (institutes / academic departments) + toggle.
+    targeting: {
+      type: {
+        _id: false,
+        allInstitutes: { type: Boolean, default: false },
+        institutes: {
+          type: [{ _id: false, code: String, allDepartments: Boolean, departments: [String] }],
+          default: [],
+        },
+      },
+      default: null,
+    },
+    sendEmail: { type: Boolean, default: true },
     vacancy: { type: Number, required: true },
     stipend: { type: String, default: '' },
     duration: { type: String, default: '' },
@@ -191,6 +207,7 @@ const applicationSchema = new Schema(
     roundOne: { type: roundOneSchema, default: null },
     trainingId: { type: String, default: null },
     assignedCellId: { type: String, default: null },
+    assignedDepartment: { type: String, default: null, index: true },
     interviewDetails: { type: interviewDetailsSchema, default: null },
     interviewResult: { type: interviewResultSchema, default: null },
     joiningDetails: { type: joiningDetailsSchema, default: null },

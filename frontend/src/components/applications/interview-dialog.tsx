@@ -1,10 +1,12 @@
 "use client";
 
+import { useEffect } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Loader2 } from "lucide-react";
 import { z } from "zod";
 import { interviewCompleteSchema, type InterviewCompleteInput } from "@icmp/shared";
+import { useAdvertisement } from "@/lib/queries/advertisements";
 
 type InterviewFormValues = z.input<typeof interviewCompleteSchema>;
 
@@ -26,16 +28,21 @@ export function InterviewDialog({
   onOpenChange,
   loading,
   onConfirm,
+  advertisementId,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   loading?: boolean;
   onConfirm: (input: InterviewCompleteInput) => void;
+  /** The application's ad — its placementDepartments drive the routing radio. */
+  advertisementId?: string;
 }) {
   const {
     register,
     handleSubmit,
     reset,
+    setValue,
+    watch,
     formState: { errors },
   } = useForm<InterviewFormValues>({
     resolver: zodResolver(interviewCompleteSchema) as never,
@@ -44,8 +51,24 @@ export function InterviewDialog({
       remarks: "",
       recommendation: "Highly recommended for training. Demonstrates strong problem solving.",
       decision: "Select For Training",
+      assignedDepartment: "",
     },
   });
+
+  // The ad's placement departments — the student is routed to exactly ONE.
+  const { data: ad } = useAdvertisement(open ? advertisementId : undefined);
+  const deptOptions = ad?.placementDepartments?.length
+    ? ad.placementDepartments
+    : ad?.department
+      ? [ad.department]
+      : [];
+  // Single placement department → preselect it.
+  useEffect(() => {
+    if (open && deptOptions.length === 1 && watch("assignedDepartment") !== deptOptions[0]) {
+      setValue("assignedDepartment", deptOptions[0], { shouldValidate: false });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, deptOptions.join("|")]);
 
   return (
     <Dialog
@@ -104,6 +127,33 @@ export function InterviewDialog({
             />
             {errors.recommendation ? (
               <p className="text-xs text-destructive">{errors.recommendation.message}</p>
+            ) : null}
+          </div>
+
+          <div className="space-y-1.5">
+            <Label>Send to Training Department *</Label>
+            <p className="text-xs text-muted-foreground">
+              The student trains in exactly one department — pick from this ad&apos;s placement departments.
+            </p>
+            <div className="space-y-1 rounded-lg border border-border p-3 max-h-40 overflow-y-auto">
+              {deptOptions.length === 0 ? (
+                <p className="text-xs text-muted-foreground">Loading placement departments…</p>
+              ) : (
+                deptOptions.map((d) => (
+                  <label key={d} className="flex cursor-pointer items-center gap-2 rounded px-1 py-1 text-sm hover:bg-muted/60">
+                    <input
+                      type="radio"
+                      value={d}
+                      {...register("assignedDepartment")}
+                      className="h-4 w-4 cursor-pointer accent-primary"
+                    />
+                    {d}
+                  </label>
+                ))
+              )}
+            </div>
+            {errors.assignedDepartment ? (
+              <p className="text-xs text-destructive">{errors.assignedDepartment.message}</p>
             ) : null}
           </div>
 

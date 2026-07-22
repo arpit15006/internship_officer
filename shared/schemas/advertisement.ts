@@ -14,10 +14,31 @@ import {
  * Advertisement create payload — validated on POST /api/advertisements.
  * Mirrors the PRD "Create Advertisement" fields and validation rules.
  */
+/** Email-audience targeting (institutes / academic departments). */
+export const adTargetingSchema = z.object({
+  allInstitutes: z.boolean().default(false),
+  institutes: z
+    .array(
+      z.object({
+        code: noHtmlString(40),
+        allDepartments: z.boolean().default(false),
+        departments: z.array(noHtmlString(160)).max(300).default([]),
+      }),
+    )
+    .max(100)
+    .default([]),
+});
+export type AdTargetingInput = z.infer<typeof adTargetingSchema>;
+
 export const createAdvertisementSchema = z.object({
-  // Departments are owned by the Admin portal (dynamic), so accept any
-  // non-empty department name rather than a fixed enum.
-  department: requiredText('Department', 1, 120),
+  // Compat single department — optional now; derived from placementDepartments
+  // when omitted. At least one of the two must yield a department (service).
+  department: noHtmlString(160).optional(),
+  // Administrative departments (of the 78) where the internship happens.
+  placementDepartments: z.array(noHtmlString(160)).max(78).optional(),
+  // Email audience + the "send email" toggle chosen at posting time.
+  targeting: adTargetingSchema.optional(),
+  sendEmail: z.boolean().optional().default(true),
   title: requiredText('Internship Title', 3, 150),
   vacancy: z.coerce
     .number({ invalid_type_error: 'Vacancy must be a number' })
@@ -50,7 +71,10 @@ export type CreateAdvertisementInput = z.infer<typeof createAdvertisementSchema>
  */
 export const updateAdvertisementSchema = z
   .object({
-    department: noHtmlString(120).optional(),
+    department: noHtmlString(160).optional(),
+    placementDepartments: z.array(noHtmlString(160)).max(78).optional(),
+    targeting: adTargetingSchema.optional(),
+    sendEmail: z.boolean().optional(),
     title: requiredText('Internship Title', 3, 150).optional(),
     vacancy: z.coerce.number().int().min(1).max(10000).optional(),
     stipend: noHtmlString(60).optional(),

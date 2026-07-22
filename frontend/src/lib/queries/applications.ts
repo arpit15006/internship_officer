@@ -78,6 +78,23 @@ export function useReadyToJoin() {
   });
 }
 
+export function useMarkJoined() {
+  const invalidate = useInvalidate();
+  return useMutation({
+    mutationFn: (id: string) => api.post<Application>(`/applications/${id}/mark-joined`),
+    onSuccess: invalidate,
+  });
+}
+
+export function useTerminate() {
+  const invalidate = useInvalidate();
+  return useMutation({
+    mutationFn: ({ id, reason }: { id: string; reason: string }) =>
+      api.post<Application>(`/applications/${id}/terminate`, { reason }),
+    onSuccess: invalidate,
+  });
+}
+
 export function useRoundComplete() {
   const invalidate = useInvalidate();
   return useMutation({

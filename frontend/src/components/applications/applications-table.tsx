@@ -372,6 +372,7 @@ export function ApplicationsTable({
       <InterviewDialog
         open={!!interviewTarget}
         onOpenChange={(o) => !o && setInterviewTarget(null)}
+        advertisementId={items.find((a) => a.id === interviewTarget)?.advertisementId}
         loading={interviewComplete.isPending}
         onConfirm={(input) => {
           if (interviewTarget) {

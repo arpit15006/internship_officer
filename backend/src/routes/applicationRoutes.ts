@@ -9,6 +9,7 @@ import {
   shortlistSchema,
   interviewCompleteSchema,
   readyToJoinSchema,
+  terminateSchema,
 } from '@icmp/shared';
 import * as ctrl from '../controllers/applicationController';
 import * as resume from '../controllers/resumeController';
@@ -42,6 +43,13 @@ router.post(
   validate(paramsWithId, 'params'),
   validate(interviewCompleteSchema),
   asyncHandler(ctrl.interviewComplete),
+);
+router.post('/:id/mark-joined', validate(paramsWithId, 'params'), asyncHandler(ctrl.markJoined));
+router.post(
+  '/:id/terminate',
+  validate(paramsWithId, 'params'),
+  validate(terminateSchema),
+  asyncHandler(ctrl.terminate),
 );
 router.post(
   '/:id/ready-to-join',

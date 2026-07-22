@@ -32,6 +32,10 @@ export const APPLICATION_STATUS = {
   REJECTED: 'Rejected',
   READY_TO_JOIN: 'Ready To Join',
   JOINED: 'Joined',
+  // Department coordinator rejected the student before joining (app closed).
+  REJECTED_BY_DEPARTMENT: 'Rejected by Department',
+  // Terminated after joining (by TEC or the department; app closed).
+  TERMINATED: 'Terminated',
 } as const;
 
 export const APPLICATION_STATUSES = [
@@ -43,6 +47,8 @@ export const APPLICATION_STATUSES = [
   APPLICATION_STATUS.REJECTED,
   APPLICATION_STATUS.READY_TO_JOIN,
   APPLICATION_STATUS.JOINED,
+  APPLICATION_STATUS.REJECTED_BY_DEPARTMENT,
+  APPLICATION_STATUS.TERMINATED,
 ] as const;
 export type ApplicationStatus = (typeof APPLICATION_STATUSES)[number];
 
@@ -82,6 +88,9 @@ export const EMAIL_TEMPLATES = [
   'training_updated',
   'training_completed',
   'ready_to_join',
+  'department_rejected',
+  'terminated',
+  'student_joined',
   'completion_certificate',
 ] as const;
 export type EmailTemplate = (typeof EMAIL_TEMPLATES)[number];
@@ -105,6 +114,9 @@ export const EMAIL_TEMPLATE_LABELS: Record<EmailTemplate, string> = {
   training_updated: 'Training Updated Email',
   training_completed: 'Training Completed Email',
   ready_to_join: 'Ready To Join Email',
+  department_rejected: 'Rejected by Department Email',
+  terminated: 'Termination Email',
+  student_joined: 'Student Joined Email',
   completion_certificate: 'Completion Certificate Email',
 };
 
@@ -137,6 +149,9 @@ export const AUDIT_ACTIONS = [
   'INTERVIEW_COMPLETED',
   'READY_TO_JOIN',
   'OFFER_LETTER_SENT',
+  'APPLICATION_JOINED',
+  'APPLICATION_TERMINATED',
+  'APPLICATION_REJECTED_BY_DEPARTMENT',
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 
@@ -153,6 +168,8 @@ export const NOTIFICATION_TYPES = [
   'interview_scheduled',
   'interview_completed',
   'ready_to_join',
+  'department_rejected',
+  'terminated',
   'offer_letter_sent',
 ] as const;
 export type NotificationType = (typeof NOTIFICATION_TYPES)[number];

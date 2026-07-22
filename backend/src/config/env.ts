@@ -74,10 +74,18 @@ export const env = {
 };
 
 // Cookie config derived from env — Secure only in prod (localhost is http).
+// COOKIE_SAMESITE=none is required when the frontend and backend live on
+// different sites (e.g. Vercel frontend → Render backend); 'none' forces
+// Secure per the spec. Defaults to 'strict' for same-origin deployments.
+const rawSameSite = (process.env.COOKIE_SAMESITE ?? 'strict').toLowerCase();
+const cookieSameSite = (['strict', 'lax', 'none'].includes(rawSameSite) ? rawSameSite : 'strict') as
+  | 'strict'
+  | 'lax'
+  | 'none';
 export const cookieOptions = {
   httpOnly: true as const,
-  secure: env.isProd,
-  sameSite: 'strict' as const,
+  secure: cookieSameSite === 'none' ? true : env.isProd,
+  sameSite: cookieSameSite,
   path: '/',
 };
 

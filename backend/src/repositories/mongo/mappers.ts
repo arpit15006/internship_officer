@@ -32,6 +32,8 @@ const STATUS_FROM_SHARED: Record<string, ApplicationStatus> = {
   Rejected: APPLICATION_STATUS.REJECTED,
   'Ready To Join': APPLICATION_STATUS.READY_TO_JOIN,
   Joined: APPLICATION_STATUS.JOINED,
+  'Rejected by Department': APPLICATION_STATUS.REJECTED_BY_DEPARTMENT,
+  Terminated: APPLICATION_STATUS.TERMINATED,
 };
 
 const STATUS_TO_SHARED: Record<ApplicationStatus, string> = {
@@ -43,6 +45,8 @@ const STATUS_TO_SHARED: Record<ApplicationStatus, string> = {
   [APPLICATION_STATUS.REJECTED]: 'Rejected',
   [APPLICATION_STATUS.READY_TO_JOIN]: 'Ready To Join',
   [APPLICATION_STATUS.JOINED]: 'Joined',
+  [APPLICATION_STATUS.REJECTED_BY_DEPARTMENT]: 'Rejected by Department',
+  [APPLICATION_STATUS.TERMINATED]: 'Terminated',
 };
 
 export function statusFromShared(s: unknown): ApplicationStatus {
@@ -169,6 +173,8 @@ export function toApplication(
     roundOne: (d.roundOne as Application['roundOne']) ?? null,
     trainingId: (d.trainingId as string) ?? null,
     assignedCellId: (d.assignedCellId as string) ?? null,
+    assignedDepartment: (d.assignedDepartment as string) ?? null,
+    termination: (d.termination as Application['termination']) ?? null,
     interviewDetails: (d.interviewDetails as Application['interviewDetails']) ?? null,
     interviewResult: (d.interviewResult as Application['interviewResult']) ?? null,
     joiningDetails: (d.joiningDetails as Application['joiningDetails']) ?? null,

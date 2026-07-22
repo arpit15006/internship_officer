@@ -174,14 +174,10 @@ export async function createStudentApplication(
       applicationId: id,
       actor,
     });
-    await sendTemplateEmail({
-      to: env.email.coordinator,
-      toName: 'Internship Cell',
-      template: 'new_application',
-      data,
-      applicationId: id,
-      actor,
-    });
+    // NOTE (college requirement): TEC's inbox receives email ONLY at two
+    // milestones — training completed and internship joined — plus
+    // reject/terminate alerts. New applications are visible in-portal, so the
+    // per-application "new_application" mail to TEC was removed here.
   })();
 
   return {

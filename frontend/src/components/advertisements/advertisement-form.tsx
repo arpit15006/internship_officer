@@ -41,6 +41,7 @@ import {
 } from "@/components/ui/select";
 import { ApiError } from "@/lib/api";
 import { useDepartments } from "@/lib/queries/misc";
+import { AudienceTargeting } from "@/components/advertisements/audience-targeting";
 
 const DRAFT_KEY = "icmp:ad-draft";
 
@@ -69,6 +70,14 @@ export function AdvertisementForm({
 
   const baseDefaults: AdFormValues = {
     department: initial?.department ?? "",
+    placementDepartments:
+      initial?.placementDepartments?.length
+        ? initial.placementDepartments
+        : initial?.department
+          ? [initial.department]
+          : [],
+    targeting: initial?.targeting ?? { allInstitutes: false, institutes: [] },
+    sendEmail: initial?.sendEmail ?? true,
     title: initial?.title ?? "",
     vacancy: initial?.vacancy ?? 1,
     stipend: initial?.stipend ?? "",
@@ -116,24 +125,15 @@ export function AdvertisementForm({
     defaultValues: initialValues,
   });
 
-  // Department options: Admin-owned departments (fallback to the static list if
-  // the API is empty). Always include the currently-selected value so editing an
-  // ad whose department is no longer listed still shows it.
+  // Placement options: the 78 Admin-owned administrative departments — where
+  // the internship actually happens. Multi-select; TEC later routes each
+  // selected student to ONE of these after the interview.
   const fetchedDepts = (departmentsData ?? []).map((d) => d.name).filter(Boolean);
-  const deptBase = fetchedDepts.length ? fetchedDepts : [...DEPARTMENTS];
-  const currentDept = watch("department");
-  const deptOptions =
-    currentDept && !deptBase.includes(currentDept) ? [currentDept, ...deptBase] : deptBase;
-
-  // On CREATE, once departments load, default to the first one if nothing valid
-  // is selected yet (the static "Computer Science" default won't be in the list).
-  useEffect(() => {
-    if (mode !== "create" || !departmentsData) return;
-    const list = fetchedDepts.length ? fetchedDepts : [...DEPARTMENTS];
-    const cur = watch("department");
-    if (!cur || !list.includes(cur)) setValue("department", list[0], { shouldValidate: true });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [departmentsData, mode]);
+  const placementOptions = fetchedDepts.length ? fetchedDepts : [...DEPARTMENTS];
+  const [placementSearch, setPlacementSearch] = useState("");
+  const visiblePlacements = placementSearch.trim()
+    ? placementOptions.filter((d) => d.toLowerCase().includes(placementSearch.trim().toLowerCase()))
+    : placementOptions;
 
   // Notify once when a draft was restored (the values were already merged into
   // the form's initial state above — no reset() needed).
@@ -211,21 +211,53 @@ export function AdvertisementForm({
             <FieldError msg={errors.title?.message} />
           </div>
 
-          <div className="space-y-1.5">
-            <Label htmlFor="department">Department *</Label>
+          <div className="space-y-1.5 sm:col-span-2">
+            <Label>Placement Departments *</Label>
+            <p className="text-xs text-muted-foreground">
+              Where the internship/training will happen — select one or more. After the interview, each
+              selected student is routed to ONE of these.
+            </p>
             <Controller
               control={control}
-              name="department"
-              render={({ field }) => (
-                <Select value={field.value || ""} onValueChange={field.onChange}>
-                  <SelectTrigger id="department"><SelectValue placeholder="Select a department" /></SelectTrigger>
-                  <SelectContent>
-                    {deptOptions.map((d) => <SelectItem key={d} value={d}>{d}</SelectItem>)}
-                  </SelectContent>
-                </Select>
-              )}
+              name="placementDepartments"
+              render={({ field }) => {
+                const selected: string[] = field.value ?? [];
+                return (
+                  <div className="rounded-lg border border-border p-3 space-y-2">
+                    <Input
+                      value={placementSearch}
+                      onChange={(e) => setPlacementSearch(e.target.value)}
+                      placeholder="Search departments…"
+                      className="h-8 text-sm"
+                    />
+                    <div className="max-h-44 overflow-y-auto space-y-0.5 pr-1">
+                      {visiblePlacements.map((d) => (
+                        <label key={d} className="flex cursor-pointer items-center gap-2 rounded px-1 py-1 text-sm hover:bg-muted/60">
+                          <input
+                            type="checkbox"
+                            checked={selected.includes(d)}
+                            onChange={(e) =>
+                              field.onChange(
+                                e.target.checked ? [...selected, d] : selected.filter((x) => x !== d),
+                              )
+                            }
+                            className="h-4 w-4 cursor-pointer accent-primary"
+                          />
+                          {d}
+                        </label>
+                      ))}
+                      {visiblePlacements.length === 0 ? (
+                        <p className="px-2 py-3 text-center text-xs text-muted-foreground">No matches.</p>
+                      ) : null}
+                    </div>
+                    <p className="text-xs text-muted-foreground">
+                      {selected.length ? `Selected: ${selected.join(", ")}` : "None selected yet"}
+                    </p>
+                  </div>
+                );
+              }}
             />
-            <FieldError msg={errors.department?.message} />
+            <FieldError msg={(errors.placementDepartments as { message?: string } | undefined)?.message} />
           </div>
 
           <div className="space-y-1.5">
@@ -348,6 +380,50 @@ export function AdvertisementForm({
             </Select>
           </div>
         </div>
+      </Card>
+
+      {/* Email notification — audience targeting + send toggle. Visibility in the
+          Student Portal is NOT affected (every student sees every ad). */}
+      <Card className="space-y-4 p-6">
+        <div className="flex items-center justify-between">
+          <div>
+            <h3 className="text-sm font-semibold">Email Notification</h3>
+            <p className="text-xs text-muted-foreground">
+              One email per selected group (institute / department alias) when the ad is published.
+            </p>
+          </div>
+          <Controller
+            control={control}
+            name="sendEmail"
+            render={({ field }) => (
+              <label className="flex cursor-pointer items-center gap-2 text-sm font-medium">
+                <input
+                  type="checkbox"
+                  checked={field.value ?? true}
+                  onChange={(e) => field.onChange(e.target.checked)}
+                  className="h-4 w-4 cursor-pointer accent-primary"
+                />
+                Send email
+              </label>
+            )}
+          />
+        </div>
+        {watch("sendEmail") !== false ? (
+          <Controller
+            control={control}
+            name="targeting"
+            render={({ field }) => (
+              <AudienceTargeting
+                value={field.value as Parameters<typeof AudienceTargeting>[0]["value"]}
+                onChange={field.onChange}
+              />
+            )}
+          />
+        ) : (
+          <p className="rounded-md bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
+            Email off — the ad will only be published in the portal, no mail will be sent.
+          </p>
+        )}
       </Card>
 
       <div className="flex items-center justify-between">

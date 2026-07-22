@@ -4,6 +4,7 @@ import type {
   CreateAdvertisementInput,
   UpdateAdvertisementInput,
 } from '@icmp/shared';
+import mongoose from 'mongoose';
 import { repos } from '../repositories';
 import { env } from '../config/env';
 import { logger } from '../config/logger';
@@ -16,32 +17,82 @@ import { sendTemplateEmail } from '../email/mailer';
 import type { ActorContext } from './context';
 
 /**
- * Best-effort "new opportunity" broadcast email, fired when an advertisement goes
- * live (Published). For now it targets a single configurable inbox
- * (env.email.adBroadcast — default arpit6814@gmail.com); swap it for the
- * college's universal fan-out address via ADVERTISEMENT_BROADCAST_EMAIL later.
- * Never throws — a mail failure must not affect the publish action.
+ * Fallback recipient until the college provides the real group aliases —
+ * every unresolved/placeholder alias lands here so mails are observable in dev.
+ */
+const PLACEHOLDER_ALIAS = process.env.UNIVERSITY_BROADCAST_EMAIL || 'collegepurposeparul@gmail.com';
+
+/**
+ * Resolve the ad's audience targeting into the set of group email aliases:
+ *   - "Parul University" (allInstitutes) → the university-wide alias
+ *   - institute with allDepartments      → that institute's all-students alias
+ *   - specific departments               → each department's own alias
+ * Aliases come from the Admin-owned `institutes` master data; while the college
+ * has not supplied real aliases they are placeholders, so the set dedupes to
+ * the single placeholder inbox.
+ */
+async function resolveAudienceAliases(ad: Advertisement): Promise<string[]> {
+  const t = ad.targeting;
+  if (!t) return [PLACEHOLDER_ALIAS];
+  if (t.allInstitutes) return [PLACEHOLDER_ALIAS];
+  const db = mongoose.connection.db;
+  if (!db || !t.institutes?.length) return [PLACEHOLDER_ALIAS];
+
+  const codes = t.institutes.map((i) => i.code);
+  const docs = (await db
+    .collection('institutes')
+    .find({ code: { $in: codes } })
+    .toArray()) as Array<{ code: string; emailAlias?: string; departments?: Array<{ name: string; emailAlias?: string }> }>;
+  const byCode = new Map(docs.map((d) => [d.code, d]));
+
+  const aliases = new Set<string>();
+  for (const sel of t.institutes) {
+    const inst = byCode.get(sel.code);
+    if (!inst) continue;
+    if (sel.allDepartments) {
+      aliases.add(inst.emailAlias || PLACEHOLDER_ALIAS);
+    } else {
+      for (const name of sel.departments ?? []) {
+        const dept = (inst.departments ?? []).find((d) => d.name === name);
+        aliases.add(dept?.emailAlias || PLACEHOLDER_ALIAS);
+      }
+    }
+  }
+  return aliases.size ? [...aliases] : [PLACEHOLDER_ALIAS];
+}
+
+/**
+ * Best-effort "new opportunity" broadcast, fired when an advertisement goes
+ * live (Published) AND the poster left the "Send email notification" toggle on.
+ * One email per resolved group alias — never per-student. A mail failure must
+ * not affect the publish action.
  */
 function broadcastNewAdvertisement(ad: Advertisement, actor: ActorContext): void {
-  void sendTemplateEmail({
-    to: env.email.adBroadcast,
-    toName: 'Students',
-    template: 'new_advertisement',
-    actor,
-    data: {
-      role: ad.title,
-      department: ad.department,
-      vacancy: ad.vacancy,
-      stipend: ad.stipend,
-      duration: ad.duration,
-      requiredSkills: (ad.requiredSkills ?? []).join(', '),
-      applicationDeadline: ad.applicationDeadline
-        ? String(ad.applicationDeadline).slice(0, 10)
-        : '',
-      description: ad.description,
-      loginUrl: env.frontendOrigin,
-    },
-  }).catch((err) => logger.error('new_advertisement broadcast failed', { err, adId: ad.id }));
+  if (ad.sendEmail === false) return; // poster opted out of the email step
+  void (async () => {
+    const aliases = await resolveAudienceAliases(ad);
+    for (const to of aliases) {
+      await sendTemplateEmail({
+        to,
+        toName: 'Students',
+        template: 'new_advertisement',
+        actor,
+        data: {
+          role: ad.title,
+          department: (ad.placementDepartments ?? []).join(', ') || ad.department,
+          vacancy: ad.vacancy,
+          stipend: ad.stipend,
+          duration: ad.duration,
+          requiredSkills: (ad.requiredSkills ?? []).join(', '),
+          applicationDeadline: ad.applicationDeadline
+            ? String(ad.applicationDeadline).slice(0, 10)
+            : '',
+          description: ad.description,
+          loginUrl: env.frontendOrigin,
+        },
+      }).catch((err) => logger.error('new_advertisement broadcast failed', { err, adId: ad.id, to }));
+    }
+  })();
 }
 
 function sanitizeAdInput<T extends Partial<CreateAdvertisementInput>>(input: T): T {
@@ -72,11 +123,25 @@ export async function createAdvertisement(
   input: CreateAdvertisementInput,
 ): Promise<Advertisement> {
   const clean = sanitizeAdInput(input);
+  // Placement departments (the 78 admin departments). Back-compat: a legacy
+  // single `department` becomes a one-element list; at least one is required.
+  const placementDepartments = (clean.placementDepartments?.length
+    ? clean.placementDepartments
+    : clean.department
+      ? [clean.department]
+      : []
+  ).map((d) => sanitizeText(d)).filter(Boolean);
+  if (!placementDepartments.length) {
+    throw new AppError('Select at least one placement department', 400);
+  }
   const ts = nowIso();
   const doc: Advertisement = {
     id: makeId('adv'),
     title: clean.title,
-    department: clean.department,
+    department: placementDepartments[0],
+    placementDepartments,
+    targeting: clean.targeting,
+    sendEmail: clean.sendEmail ?? true,
     vacancy: clean.vacancy,
     stipend: clean.stipend ?? '',
     duration: clean.duration ?? '',
