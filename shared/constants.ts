@@ -36,6 +36,8 @@ export const APPLICATION_STATUS = {
   REJECTED_BY_DEPARTMENT: 'Rejected by Department',
   // Terminated after joining (by TEC or the department; app closed).
   TERMINATED: 'Terminated',
+  // Internship finished successfully (marked by TEC or the department).
+  INTERNSHIP_COMPLETED: 'Internship Completed',
 } as const;
 
 export const APPLICATION_STATUSES = [
@@ -49,6 +51,7 @@ export const APPLICATION_STATUSES = [
   APPLICATION_STATUS.JOINED,
   APPLICATION_STATUS.REJECTED_BY_DEPARTMENT,
   APPLICATION_STATUS.TERMINATED,
+  APPLICATION_STATUS.INTERNSHIP_COMPLETED,
 ] as const;
 export type ApplicationStatus = (typeof APPLICATION_STATUSES)[number];
 
@@ -92,6 +95,7 @@ export const EMAIL_TEMPLATES = [
   'terminated',
   'student_joined',
   'completion_certificate',
+  'internship_completed',
 ] as const;
 export type EmailTemplate = (typeof EMAIL_TEMPLATES)[number];
 
@@ -118,6 +122,7 @@ export const EMAIL_TEMPLATE_LABELS: Record<EmailTemplate, string> = {
   terminated: 'Termination Email',
   student_joined: 'Student Joined Email',
   completion_certificate: 'Completion Certificate Email',
+  internship_completed: 'Internship Completed Email',
 };
 
 // ---------------------------------------------------------------------------
@@ -152,6 +157,7 @@ export const AUDIT_ACTIONS = [
   'APPLICATION_JOINED',
   'APPLICATION_TERMINATED',
   'APPLICATION_REJECTED_BY_DEPARTMENT',
+  'APPLICATION_INTERNSHIP_COMPLETED',
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 
@@ -171,6 +177,7 @@ export const NOTIFICATION_TYPES = [
   'department_rejected',
   'terminated',
   'offer_letter_sent',
+  'internship_completed',
 ] as const;
 export type NotificationType = (typeof NOTIFICATION_TYPES)[number];
 
@@ -189,7 +196,10 @@ export const DEPARTMENTS = [
   'Mathematics & Computing',
   'Data Science',
 ] as const;
-export type Department = (typeof DEPARTMENTS)[number];
+// Post cell→department restructure the system runs on the 78 administrative
+// departments (DB-driven), so Department is an open string. The legacy
+// 10-entry DEPARTMENTS list above remains only for old seed/filters.
+export type Department = string;
 
 // ---------------------------------------------------------------------------
 // Report types & export formats

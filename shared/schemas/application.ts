@@ -63,6 +63,12 @@ export const terminateSchema = z.object({
 });
 export type TerminateInput = z.infer<typeof terminateSchema>;
 
+/** Complete a JOINED internship (TEC or the department) — remarks mandatory. */
+export const completeInternshipSchema = z.object({
+  remarks: requiredText('Completion remarks', 3, 1000),
+});
+export type CompleteInternshipInput = z.infer<typeof completeInternshipSchema>;
+
 /** Ready to Join — start date, time, venue, instructions, offer notes. */
 export const readyToJoinSchema = z.object({
   startDate: isoDate,

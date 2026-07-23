@@ -52,9 +52,11 @@ import { useApplication, useApplications } from "@/lib/queries/applications";
 import { useEmailLogs, useSendEmail } from "@/lib/queries/misc";
 import { fmtDateTime, initials } from "@/lib/format";
 
-const TEMPLATE_META: Record<
-  EmailTemplate,
-  { icon: typeof Star; description: string }
+// Only the manually-sendable templates get a card here — lifecycle templates
+// (welcome, terminated, internship_completed, …) are sent by the backend
+// automatically, so this is intentionally a Partial record.
+const TEMPLATE_META: Partial<
+  Record<EmailTemplate, { icon: typeof Star; description: string }>
 > = {
   shortlist: { icon: Star, description: "Notify a candidate they've been shortlisted." },
   interview_call: { icon: CalendarCheck, description: "Invite a candidate to the interview." },
@@ -179,7 +181,7 @@ function TemplatePicker({
       <Label className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">Select Template</Label>
       <div className="flex flex-col gap-2">
         {EMAIL_TEMPLATES.filter((t) => TEMPLATE_META[t]).map((t) => {
-          const meta = TEMPLATE_META[t];
+          const meta = TEMPLATE_META[t]!;
           const Icon = meta.icon;
           const active = t === value;
           return (

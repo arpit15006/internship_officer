@@ -230,6 +230,17 @@ export interface Application extends BaseEntity {
   department: Department;
   cgpa: number;
   attendance: number; // percentage
+  /** Per-semester SPI scores exactly as filled on the application form. */
+  spiScores?: Record<string, number> | null;
+  /** Current semester and live backlogs from the application form. */
+  semester?: number | null;
+  backlogs?: number | null;
+  /** Free-text "tasks you can perform" (skills) from the application form. */
+  skillsText?: string | null;
+  /** Technical skills from the student's profile (chips), if they added any. */
+  studentSkills?: string[] | null;
+  /** Languages known, as typed on the application form. */
+  languagesKnown?: string | null;
   education: EducationDetail[];
   references: Reference[];
   resume: ResumeRef | null;
@@ -250,6 +261,13 @@ export interface Application extends BaseEntity {
     reason: string;
     terminatedAt: string;
     terminatedBy: string;
+    byRole: string;
+  } | null;
+  /** Set when the internship is completed (TEC or department; physical cert). */
+  internshipCompletion?: {
+    remarks: string;
+    completedAt: string;
+    completedBy: string;
     byRole: string;
   } | null;
   interviewDetails: InterviewDetails | null;

@@ -15,6 +15,10 @@ const STYLES: Record<string, string> = {
   Shortlisted: "bg-info/10 text-info ring-info/20",
   Rejected: "bg-destructive/10 text-destructive ring-destructive/20",
   Round1Completed: "bg-success/10 text-success ring-success/20",
+  Joined: "bg-success/10 text-success ring-success/20",
+  Terminated: "bg-destructive/10 text-destructive ring-destructive/20",
+  "Rejected by Department": "bg-destructive/10 text-destructive ring-destructive/20",
+  "Internship Completed": "bg-success/10 text-success ring-success/20",
 };
 
 const LABELS: Record<string, string> = {

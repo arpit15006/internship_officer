@@ -53,6 +53,11 @@ export async function terminate(req: Request, res: Response) {
   ok(res, app);
 }
 
+export async function completeInternship(req: Request, res: Response) {
+  const app = await svc.completeInternship(actorFrom(req), req.params.id, req.body);
+  ok(res, app);
+}
+
 export async function readyToJoin(req: Request, res: Response) {
   const app = await svc.readyToJoinApplication(
     actorFrom(req),

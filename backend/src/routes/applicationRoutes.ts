@@ -10,6 +10,7 @@ import {
   interviewCompleteSchema,
   readyToJoinSchema,
   terminateSchema,
+  completeInternshipSchema,
 } from '@icmp/shared';
 import * as ctrl from '../controllers/applicationController';
 import * as resume from '../controllers/resumeController';
@@ -50,6 +51,12 @@ router.post(
   validate(paramsWithId, 'params'),
   validate(terminateSchema),
   asyncHandler(ctrl.terminate),
+);
+router.post(
+  '/:id/complete-internship',
+  validate(paramsWithId, 'params'),
+  validate(completeInternshipSchema),
+  asyncHandler(ctrl.completeInternship),
 );
 router.post(
   '/:id/ready-to-join',

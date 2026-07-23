@@ -25,7 +25,7 @@ export async function getDashboard(): Promise<DashboardResponse> {
   );
   
   const upcomingInterviews = apps.filter(
-    (a) => a.status === 'Interview Scheduled' && a.interviewDetails?.date >= todayStr
+    (a) => a.status === 'Interview Scheduled' && (a.interviewDetails?.date ?? '') >= todayStr
   ).sort((a, b) => (a.interviewDetails?.date || '').localeCompare(b.interviewDetails?.date || ''));
 
   // Charts

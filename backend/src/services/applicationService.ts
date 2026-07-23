@@ -19,8 +19,6 @@ import { recordAudit } from './auditService';
 import { notify } from './notificationService';
 import { autoNotifyStudent, forwardToCoordinator } from './emailService';
 import { sendTemplateEmail } from '../email/mailer';
-import type { EmailAttachment } from '../email/provider';
-import { generateOfferLetter, readDocument } from './documentService';
 import type { ActorContext } from './context';
 
 export interface ApplicationDetail extends Application {
@@ -380,54 +378,8 @@ export async function readyToJoinApplication(
     link: `/applications/${id}`,
   });
 
-  // Owner-placed lifecycle email: offer letter → student, with the generated
-  // Offer Letter PDF attached. Best-effort; never blocks the transition.
-  void (async () => {
-    const attachments: EmailAttachment[] = [];
-    try {
-      const ref = await generateOfferLetter(updated as unknown as Record<string, unknown>, actor.userId);
-      attachments.push({
-        filename: ref.fileName,
-        content: await readDocument(ref),
-        contentType: 'application/pdf',
-      });
-    } catch {
-      /* attachment optional — send without it */
-    }
-    await sendTemplateEmail({
-      to: updated.email,
-      toName: updated.studentName,
-      template: 'offer_letter',
-      applicationId: id,
-      actor,
-      attachments,
-      data: {
-        name: updated.studentName,
-        role: updated.advertisementTitle,
-        department: updated.department,
-        joiningDate: joiningDetails.startDate,
-        reportingLocation: joiningDetails.reportingVenue,
-        reportingTime: joiningDetails.joiningTime,
-      },
-    });
-  })();
-
-  await recordAudit({
-    actor,
-    action: 'OFFER_LETTER_SENT',
-    entity: 'application',
-    entityId: id,
-    previousValue: null,
-    newValue: { emailTemplate: 'offer_letter', sentAt: nowIso() },
-  });
-
-  await notify({
-    title: 'Offer Letter Sent',
-    message: `Offer letter automatically emailed to ${updated.studentName}.`,
-    type: 'offer_letter_sent',
-    entityId: id,
-    link: `/applications/${id}`,
-  });
+  // Offer-letter emailing removed (college rule): joining details are recorded
+  // and visible in the portals, but no offer letter is generated or emailed.
 
   return updated;
 }
@@ -501,7 +453,7 @@ export async function terminateApplication(
   }
 
   const reason = sanitizeText(input.reason);
-  const termination = { reason, terminatedAt: nowIso(), terminatedBy: actor.userId, byRole: actor.role };
+  const termination = { reason, terminatedAt: nowIso(), terminatedBy: actor.userId, byRole: actor.role ?? 'internship_cell' };
   const entry = timelineEntry(
     'terminated',
     'Terminated',
@@ -593,6 +545,116 @@ export async function terminateApplication(
   return updated;
 }
 
+// --- Complete Internship (after joining; TEC-side action) --------------------
+// The department coordinator has an equivalent command-write in its own portal;
+// whichever side completes first, all three parties (student, TEC, department
+// coordinator) are notified. The certificate is issued physically by the TEC
+// office — no digital issuance.
+export async function completeInternship(
+  actor: ActorContext,
+  id: string,
+  input: { remarks: string },
+): Promise<Application> {
+  const app = await repos.applications.findById(id);
+  if (!app) throw new NotFoundError('Application');
+  if (app.status === APPLICATION_STATUS.INTERNSHIP_COMPLETED) return app;
+  if (app.status !== APPLICATION_STATUS.JOINED) {
+    throw new AppError('Only joined internships can be marked completed', 400);
+  }
+
+  const remarks = sanitizeText(input.remarks);
+  const completion = { remarks, completedAt: nowIso(), completedBy: actor.userId, byRole: actor.role ?? 'internship_cell' };
+  const entry = timelineEntry(
+    'internship_completed',
+    'Internship Completed',
+    `Internship completed — marked by ${actor.userName} (Internship Cell). Remarks: ${remarks}`,
+    actor.userId,
+    actor.role,
+    remarks,
+    app.status,
+    APPLICATION_STATUS.INTERNSHIP_COMPLETED,
+    { completion },
+  );
+  const updated = await repos.applications.update(id, {
+    status: APPLICATION_STATUS.INTERNSHIP_COMPLETED,
+    internshipCompletion: completion,
+    timeline: [...app.timeline, entry],
+  } as never);
+  if (!updated) throw new NotFoundError('Application');
+
+  await recordAudit({
+    actor,
+    action: 'APPLICATION_INTERNSHIP_COMPLETED' as never,
+    entity: 'application',
+    entityId: id,
+    previousValue: { status: app.status },
+    newValue: { status: APPLICATION_STATUS.INTERNSHIP_COMPLETED, completion },
+  });
+
+  // In-portal notifications: TEC feed + the department coordinator's feed.
+  await notify({
+    title: 'Internship completed',
+    message: `${updated.studentName}'s internship was completed. Remarks: ${remarks}`,
+    type: 'internship_completed' as never,
+    entityId: id,
+    link: `/applications/${id}`,
+  });
+  const db = mongoose.connection.db;
+  const dept = (updated as { assignedDepartment?: string | null }).assignedDepartment;
+  if (db && dept) {
+    await db.collection('notifications').insertOne({
+      id: makeId('ntf'),
+      assignedDepartment: dept,
+      type: 'internship_completed',
+      title: 'Internship completed',
+      message: `${updated.studentName}'s internship was marked completed by the Internship Cell. Remarks: ${remarks}`,
+      read: false,
+      createdAt: nowIso(),
+    });
+  }
+
+  // Emails — student + the department coordinator (both always informed).
+  void sendTemplateEmail({
+    to: updated.email,
+    toName: updated.studentName,
+    template: 'internship_completed' as never,
+    applicationId: id,
+    actor,
+    data: {
+      name: updated.studentName,
+      role: updated.advertisementTitle,
+      department: dept ?? updated.department,
+      completedBy: 'Internship Cell (TEC)',
+      remarks,
+    },
+  });
+  if (db && dept) {
+    const coord = (await db
+      .collection('users')
+      .findOne({ role: 'coordinator', department: dept, isDeleted: { $ne: true } })) as
+      | { email?: string; name?: string }
+      | null;
+    if (coord?.email) {
+      void sendTemplateEmail({
+        to: coord.email,
+        toName: coord.name ?? 'Coordinator',
+        template: 'internship_completed' as never,
+        applicationId: id,
+        actor,
+        data: {
+          name: updated.studentName,
+          role: updated.advertisementTitle,
+          department: dept,
+          completedBy: 'Internship Cell (TEC)',
+          remarks,
+        },
+      });
+    }
+  }
+
+  return updated;
+}
+
 // --- Legacy Complete Round 1 (fallback support) -----------------------------
 export async function completeRound1(
   actor: ActorContext,
@@ -605,6 +667,8 @@ export async function completeRound1(
     remarks: input.remarks,
     recommendation: 'Completed Round 1',
     decision: 'Progress to Training',
+    // Legacy route predates department routing — validated downstream.
+    assignedDepartment: '',
   });
 }
 

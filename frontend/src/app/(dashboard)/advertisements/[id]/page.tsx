@@ -44,7 +44,7 @@ export default function AdvertisementDetailPage({
 
       <PageHeader
         title={ad.title}
-        description={`${ad.department} · Created ${fmtDate(ad.createdAt)} by ${ad.createdByName}`}
+        description={`Created ${fmtDate(ad.createdAt)} by ${ad.createdByName}`}
         actions={
           <div className="flex items-center gap-2">
             <Button asChild variant="outline" className="cursor-pointer">
@@ -62,6 +62,25 @@ export default function AdvertisementDetailPage({
       <div className="flex items-center gap-3">
         <StatusBadge status={ad.status} />
       </div>
+
+      {/* Placement departments — chips wrap cleanly instead of one long line */}
+      <section aria-label="Placement departments" className="flex flex-col gap-2">
+        <h2 className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+          Placement Departments
+          <span className="ml-1.5 rounded-full bg-muted px-1.5 py-0.5 text-[10px] font-semibold text-foreground tabular-nums">
+            {(ad.placementDepartments?.length ? ad.placementDepartments : [ad.department]).length}
+          </span>
+        </h2>
+        <ul className="flex flex-wrap gap-1.5" role="list">
+          {(ad.placementDepartments?.length ? ad.placementDepartments : [ad.department]).map((d) => (
+            <li key={d}>
+              <Badge variant="secondary" className="max-w-full whitespace-normal break-words text-xs font-normal">
+                {d}
+              </Badge>
+            </li>
+          ))}
+        </ul>
+      </section>
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
         <Card className="space-y-1 p-6 lg:col-span-2">
@@ -84,7 +103,7 @@ export default function AdvertisementDetailPage({
         <Card className="space-y-1 p-6">
           <h2 className="mb-2 text-sm font-semibold">Details</h2>
           <Row label="Vacancy" value={ad.vacancy} />
-          <Row label="Stipend" value={ad.stipend} />
+          <Row label="Stipend" value={ad.stipend ? (ad.stipend.includes("₹") ? ad.stipend : `₹${ad.stipend}`) : ""} />
           <Row label="Duration" value={ad.duration} />
           <Row label="Interview" value={`${fmtDate(ad.interviewDate)} at ${ad.interviewTime}`} />
           <Row label="Venue" value={ad.venue} />

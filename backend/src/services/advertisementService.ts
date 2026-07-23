@@ -42,7 +42,7 @@ async function resolveAudienceAliases(ad: Advertisement): Promise<string[]> {
   const docs = (await db
     .collection('institutes')
     .find({ code: { $in: codes } })
-    .toArray()) as Array<{ code: string; emailAlias?: string; departments?: Array<{ name: string; emailAlias?: string }> }>;
+    .toArray()) as unknown as Array<{ code: string; emailAlias?: string; departments?: Array<{ name: string; emailAlias?: string }> }>;
   const byCode = new Map(docs.map((d) => [d.code, d]));
 
   const aliases = new Set<string>();

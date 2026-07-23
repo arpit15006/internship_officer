@@ -95,6 +95,15 @@ export function useTerminate() {
   });
 }
 
+export function useCompleteInternship() {
+  const invalidate = useInvalidate();
+  return useMutation({
+    mutationFn: ({ id, remarks }: { id: string; remarks: string }) =>
+      api.post<Application>(`/applications/${id}/complete-internship`, { remarks }),
+    onSuccess: invalidate,
+  });
+}
+
 export function useRoundComplete() {
   const invalidate = useInvalidate();
   return useMutation({

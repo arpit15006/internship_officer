@@ -62,7 +62,7 @@ export function JoiningDialog({
         <DialogHeader>
           <DialogTitle>Generate Offer Letter & Confirm Joining</DialogTitle>
           <DialogDescription>
-            Specify the joining details. The system will automatically draft, store, and email the offer letter.
+            Specify the joining details. The student is notified in the portal; no offer letter email is sent.
           </DialogDescription>
         </DialogHeader>
 

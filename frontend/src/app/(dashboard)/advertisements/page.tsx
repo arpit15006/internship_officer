@@ -9,6 +9,7 @@ import { ADVERTISEMENT_STATUSES, DEPARTMENTS, type AdvertisementStatus } from "@
 import { useDepartments } from "@/lib/queries/misc";
 import { PageHeader } from "@/components/page-header";
 import { StatusBadge } from "@/components/status-badge";
+import { Badge } from "@/components/ui/badge";
 import { EmptyState } from "@/components/empty-state";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import {
@@ -191,7 +192,22 @@ export default function AdvertisementsPage() {
                     onClick={() => router.push(`/advertisements/${ad.id}`)}
                   >
                     <TableCell className="font-medium text-foreground">{ad.title}</TableCell>
-                    <TableCell className="text-muted-foreground">{ad.department}</TableCell>
+                    <TableCell className="text-muted-foreground">
+                      <div className="flex max-w-[280px] items-center gap-1.5">
+                        <span className="truncate" title={(ad.placementDepartments?.length ? ad.placementDepartments : [ad.department]).join(", ")}>
+                          {(ad.placementDepartments?.length ? ad.placementDepartments : [ad.department])[0]}
+                        </span>
+                        {(ad.placementDepartments?.length ?? 0) > 1 ? (
+                          <Badge
+                            variant="secondary"
+                            className="shrink-0 px-1.5 text-[10px] tabular-nums"
+                            aria-label={`${ad.placementDepartments!.length - 1} more departments`}
+                          >
+                            +{ad.placementDepartments!.length - 1}
+                          </Badge>
+                        ) : null}
+                      </div>
+                    </TableCell>
                     <TableCell className="text-right tabular-nums">{ad.vacancy}</TableCell>
                     <TableCell className="text-right tabular-nums">{ad.applicationsCount}</TableCell>
                     <TableCell><StatusBadge status={ad.status} /></TableCell>

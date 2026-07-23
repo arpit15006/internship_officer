@@ -34,6 +34,7 @@ const STATUS_FROM_SHARED: Record<string, ApplicationStatus> = {
   Joined: APPLICATION_STATUS.JOINED,
   'Rejected by Department': APPLICATION_STATUS.REJECTED_BY_DEPARTMENT,
   Terminated: APPLICATION_STATUS.TERMINATED,
+  'Internship Completed': APPLICATION_STATUS.INTERNSHIP_COMPLETED,
 };
 
 const STATUS_TO_SHARED: Record<ApplicationStatus, string> = {
@@ -47,6 +48,7 @@ const STATUS_TO_SHARED: Record<ApplicationStatus, string> = {
   [APPLICATION_STATUS.JOINED]: 'Joined',
   [APPLICATION_STATUS.REJECTED_BY_DEPARTMENT]: 'Rejected by Department',
   [APPLICATION_STATUS.TERMINATED]: 'Terminated',
+  [APPLICATION_STATUS.INTERNSHIP_COMPLETED]: 'Internship Completed',
 };
 
 export function statusFromShared(s: unknown): ApplicationStatus {
@@ -117,7 +119,9 @@ export function toApplication(
     if (fd.instituteName || fd.departmentName) {
       education = [
         {
-          degree: fd.semester ? `Semester ${fd.semester}` : 'Current Degree',
+          // The form collects the actual degree (B.Tech, BCA, …) — use it.
+          // "Semester N" is only a legacy fallback for old records.
+          degree: fd.degree || (fd.semester ? `Semester ${fd.semester}` : 'Current Degree'),
           institution: fd.instituteName || 'Parul University',
           year: fd.passingYear || fd.year || new Date().getFullYear().toString(),
           cgpa: fd.cgpa || 0,
@@ -125,6 +129,20 @@ export function toApplication(
       ];
     }
   }
+
+  // Academic detail straight from the application form: per-semester SPI,
+  // current semester, backlogs, skills ("tasks you can perform") + languages.
+  const spiScores: Record<string, number> = {};
+  const rawSpi = (fd.spiScores as Record<string, unknown> | undefined) || {};
+  for (const [sem, v] of Object.entries(rawSpi)) {
+    const n = Number(v);
+    if (v != null && v !== '' && Number.isFinite(n)) spiScores[sem] = n;
+  }
+  const toNum = (v: unknown): number | null => {
+    if (v == null || v === '') return null;
+    const n = Number(v);
+    return Number.isFinite(n) ? n : null;
+  };
 
   let references = (d.references as Application['references']) ?? [];
   if (references.length === 0 && d.formData) {
@@ -163,6 +181,13 @@ export function toApplication(
     department: department as Application['department'],
     cgpa,
     attendance,
+    spiScores: Object.keys(spiScores).length > 0 ? spiScores : null,
+    semester: toNum(fd.semester),
+    backlogs: toNum(fd.backlogs),
+    skillsText: (fd.tasksCanPerform as string) || null,
+    studentSkills:
+      Array.isArray(student?.skills) && student.skills.length > 0 ? student.skills : null,
+    languagesKnown: (fd.languagesKnown as string) || null,
     education,
     references,
     resume: (d.resume as Application['resume']) ?? null,
@@ -175,6 +200,7 @@ export function toApplication(
     assignedCellId: (d.assignedCellId as string) ?? null,
     assignedDepartment: (d.assignedDepartment as string) ?? null,
     termination: (d.termination as Application['termination']) ?? null,
+    internshipCompletion: (d.internshipCompletion as Application['internshipCompletion']) ?? null,
     interviewDetails: (d.interviewDetails as Application['interviewDetails']) ?? null,
     interviewResult: (d.interviewResult as Application['interviewResult']) ?? null,
     joiningDetails: (d.joiningDetails as Application['joiningDetails']) ?? null,

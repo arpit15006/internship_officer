@@ -36,6 +36,7 @@ import {
   useReadyToJoin,
   useMarkJoined,
   useTerminate,
+  useCompleteInternship,
 } from "@/lib/queries/applications";
 import { useRejectWithUndo } from "@/lib/use-reject-with-undo";
 import { apiUrl } from "@/lib/api";
@@ -109,6 +110,9 @@ export default function ApplicationDetailPage({
   const [joiningOpen, setJoiningOpen] = useState(false);
   const [terminateOpen, setTerminateOpen] = useState(false);
   const [terminateReason, setTerminateReason] = useState("");
+  const completeInternship = useCompleteInternship();
+  const [completeOpen, setCompleteOpen] = useState(false);
+  const [completeRemarks, setCompleteRemarks] = useState("");
 
   if (isLoading) {
     return <div className="space-y-4"><Skeleton className="h-10 w-64" /><Skeleton className="h-96 w-full" /></div>;
@@ -173,17 +177,28 @@ export default function ApplicationDetailPage({
               </Button>
             ) : null}
             {app.status === "Joined" ? (
-              <Button
-                variant="outline"
-                className="cursor-pointer text-destructive"
-                onClick={() => setTerminateOpen(true)}
-              >
-                <X className="h-4 w-4" /> Terminate
+              <>
+                {/* Internship running: Complete (with remarks) replaces Reject. */}
+                <Button
+                  className="cursor-pointer bg-emerald-600 hover:bg-emerald-700 text-white border-none"
+                  onClick={() => setCompleteOpen(true)}
+                >
+                  <CheckCircle2 className="h-4 w-4" /> Complete Internship
+                </Button>
+                <Button
+                  variant="outline"
+                  className="cursor-pointer text-destructive"
+                  onClick={() => setTerminateOpen(true)}
+                >
+                  <X className="h-4 w-4" /> Terminate
+                </Button>
+              </>
+            ) : null}
+            {!["Joined", "Internship Completed", "Terminated", "Rejected", "Rejected by Department"].includes(app.status) ? (
+              <Button variant="outline" className="cursor-pointer text-destructive" onClick={() => setRejectOpen(true)}>
+                <X className="h-4 w-4" /> Reject
               </Button>
             ) : null}
-            <Button variant="outline" className="cursor-pointer text-destructive" onClick={() => setRejectOpen(true)}>
-              <X className="h-4 w-4" /> Reject
-            </Button>
           </div>
         }
       />
@@ -204,10 +219,57 @@ export default function ApplicationDetailPage({
               <Field label="Phone" value={app.phone} />
               <Field label="CGPA" value={app.cgpa.toFixed(2)} />
               <Field label="Attendance" value={`${app.attendance}%`} />
+              {app.semester != null ? <Field label="Semester" value={`Semester ${app.semester}`} /> : null}
+              {app.backlogs != null ? <Field label="Live Backlogs" value={String(app.backlogs)} /> : null}
               <Field label="Applied" value={fmtDate(app.appliedDate)} />
               <Field label="Advertisement" value={app.advertisementTitle} />
             </div>
           </Card>
+
+          {app.spiScores || app.skillsText || app.languagesKnown || app.studentSkills?.length ? (
+            <Card className="p-6">
+              <h2 className="mb-4 text-sm font-semibold">Academics & Skills</h2>
+              {app.spiScores ? (
+                <div className="mb-4">
+                  <p className="mb-2 text-xs font-medium uppercase tracking-wider text-muted-foreground">SPI (per semester)</p>
+                  <div className="grid grid-cols-4 gap-2 sm:grid-cols-8">
+                    {Object.entries(app.spiScores)
+                      .sort(([a], [b]) => a.localeCompare(b, undefined, { numeric: true }))
+                      .map(([sem, spi]) => (
+                        <div key={sem} className="rounded-[var(--radius)] border border-border px-2 py-1.5 text-center">
+                          <p className="text-[10px] uppercase text-muted-foreground">{sem.replace("sem", "Sem ")}</p>
+                          <p className="text-sm font-semibold tabular-nums">{spi}</p>
+                        </div>
+                      ))}
+                  </div>
+                </div>
+              ) : null}
+              {app.studentSkills?.length ? (
+                <div className="mb-4">
+                  <p className="mb-2 text-xs font-medium uppercase tracking-wider text-muted-foreground">Technical Skills</p>
+                  <ul className="flex flex-wrap gap-1.5" role="list" aria-label="Technical skills">
+                    {app.studentSkills.map((skill) => (
+                      <li key={skill}>
+                        <Badge variant="secondary" className="text-xs font-normal">{skill}</Badge>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ) : null}
+              {app.skillsText ? (
+                <div className="mb-3">
+                  <p className="mb-1 text-xs font-medium uppercase tracking-wider text-muted-foreground">Skills / Tasks the student can perform</p>
+                  <p className="whitespace-pre-wrap text-sm">{app.skillsText}</p>
+                </div>
+              ) : null}
+              {app.languagesKnown ? (
+                <div>
+                  <p className="mb-1 text-xs font-medium uppercase tracking-wider text-muted-foreground">Languages Known</p>
+                  <p className="text-sm">{app.languagesKnown}</p>
+                </div>
+              ) : null}
+            </Card>
+          ) : null}
 
           <Card className="p-6">
             <h2 className="mb-4 text-sm font-semibold">Education</h2>
@@ -440,6 +502,48 @@ export default function ApplicationDetailPage({
               }
             >
               Terminate
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Complete Internship (after joining) — remarks mandatory; student, TEC
+          and the department coordinator are all notified. Certificate is issued
+          physically by the TEC office. */}
+      <Dialog open={completeOpen} onOpenChange={(o) => { setCompleteOpen(o); if (!o) setCompleteRemarks(""); }}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Complete Internship</DialogTitle>
+            <DialogDescription>
+              Marks the internship as successfully completed. The student, TEC and the department coordinator will be notified. The certificate is issued physically by the Internship Cell office.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-1.5">
+            <Label htmlFor="complete-remarks">Remarks *</Label>
+            <Textarea
+              id="complete-remarks"
+              value={completeRemarks}
+              onChange={(e) => setCompleteRemarks(e.target.value)}
+              placeholder="Performance summary, final feedback…"
+              className="h-24 resize-none"
+            />
+          </div>
+          <DialogFooter>
+            <Button variant="ghost" className="cursor-pointer" onClick={() => setCompleteOpen(false)}>Cancel</Button>
+            <Button
+              className="cursor-pointer bg-emerald-600 hover:bg-emerald-700 text-white border-none"
+              disabled={completeInternship.isPending || completeRemarks.trim().length < 3}
+              onClick={() =>
+                completeInternship.mutate(
+                  { id: app.id, remarks: completeRemarks.trim() },
+                  {
+                    onSuccess: () => { toast.success("Internship marked completed"); setCompleteOpen(false); setCompleteRemarks(""); },
+                    onError: (e) => toast.error(e instanceof Error ? e.message : "Failed to complete"),
+                  },
+                )
+              }
+            >
+              Complete Internship
             </Button>
           </DialogFooter>
         </DialogContent>

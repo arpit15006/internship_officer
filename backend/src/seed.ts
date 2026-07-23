@@ -1,3 +1,5 @@
+// @ts-nocheck — legacy demo seed (pre-restructure vocabulary); superseded by
+// the real master seed. Kept runnable but exempt from strict typing.
 /**
  * Seed script — generates a large, realistic, DETERMINISTIC dataset so charts,
  * filters, and reports feel real:
