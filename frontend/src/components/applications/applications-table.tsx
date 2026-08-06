@@ -247,9 +247,9 @@ export function ApplicationsTable({
                     </TableCell>
                     <TableCell className="font-medium text-foreground">{app.studentName}</TableCell>
                     <TableCell className="font-mono text-xs text-muted-foreground">{app.enrollmentNumber}</TableCell>
-                    <TableCell className="max-w-[220px] truncate text-foreground" title={app.advertisementTitle || undefined}>{app.advertisementTitle || "—"}</TableCell>
-                    <TableCell className="max-w-[180px] truncate text-muted-foreground" title={app.department || undefined}>{app.department || "—"}</TableCell>
-                    <TableCell className="max-w-[180px] truncate text-muted-foreground" title={app.postDepartment || undefined}>{app.postDepartment || "—"}</TableCell>
+                    <TableCell className="whitespace-nowrap text-foreground">{app.advertisementTitle || "—"}</TableCell>
+                    <TableCell className="whitespace-nowrap text-muted-foreground">{app.department || "—"}</TableCell>
+                    <TableCell className="whitespace-nowrap text-muted-foreground">{app.postDepartment || "—"}</TableCell>
                     <TableCell className="text-right tabular-nums">{app.cgpa.toFixed(2)}</TableCell>
                     <TableCell className="text-right tabular-nums">{app.attendance}%</TableCell>
                     <TableCell><StatusBadge status={app.status} /></TableCell>
