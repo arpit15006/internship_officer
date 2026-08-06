@@ -7,6 +7,7 @@ import { paginate } from '../../utils/http';
 import { searchRegex } from './helpers';
 import { patchToShared, toApplication, type SharedStudent } from './mappers';
 import { aggregateCollection } from '../../utils/compatibility';
+import { canonicalDept } from '../../db/departmentAliases';
 
 /**
  * Load the students referenced by a set of application docs and index them by
@@ -74,7 +75,31 @@ async function enrich(apps: Record<string, unknown>[]): Promise<Application[]> {
     if (t.studentId) trainingMap.set(String(t.studentId), t);
   }
 
+  // Load the advertisements these applications were submitted against, so we
+  // can surface the department the post is published under (the "department in
+  // which the student applied") and a reliable post title.
+  const adIds = apps
+    .map((a) => String(a.advertisementId || a.internshipId || ''))
+    .filter(Boolean);
+  const ads = db && adIds.length > 0
+    ? await db.collection('advertisements').find({
+        $or: [{ id: { $in: adIds } }, { advertisementId: { $in: adIds } }],
+      }).toArray()
+    : [];
+  const adMap = new Map<string, any>();
+  for (const ad of ads) {
+    if (ad.id) adMap.set(String(ad.id), ad);
+    if (ad.advertisementId) adMap.set(String(ad.advertisementId), ad);
+  }
+
   return apps.map((a) => {
+    const ad = adMap.get(String(a.advertisementId || a.internshipId || ''));
+    if (ad) {
+      // Seed the raw doc so the mapper picks these up.
+      if (ad.department) (a as Record<string, unknown>).postDepartment = canonicalDept(String(ad.department));
+      if (!a.advertisementTitle && (ad.title || ad.position))
+        (a as Record<string, unknown>).advertisementTitle = String(ad.title || ad.position);
+    }
     const app = toApplication(a, studentFor(a, students));
     const t = trainingMap.get(app.id) || trainingMap.get(app.enrollmentNumber);
     if (t) {
@@ -98,9 +123,11 @@ async function enrich(apps: Record<string, unknown>[]): Promise<Application[]> {
         const trainStatus = String(t.status || t.trainingStatus || '').toUpperCase();
         if (trainStatus === 'COMPLETED') {
           app.status = 'Training Completed';
-        } else {
+        } else if (trainStatus === 'ACTIVE') {
           app.status = 'Training In Progress';
         }
+        // ASSIGNED (mentor pre-assigned but training not started) → keep
+        // 'Selected For Training' so the status doesn't advance prematurely.
       }
     }
     return app;
@@ -116,7 +143,11 @@ export const mongoApplicationRepo: ApplicationRepository = {
     let items = await enrich(raws);
 
     if (query.status) items = items.filter((a) => a.status === query.status);
-    if (query.department) items = items.filter((a) => a.department === query.department);
+    // Filter by the department the student APPLIED in (the post's department),
+    // falling back to the student's own department for legacy records that have
+    // no linked advertisement.
+    if (query.department)
+      items = items.filter((a) => (a.postDepartment || a.department) === query.department);
     if (query.advertisementId)
       items = items.filter((a) => a.advertisementId === query.advertisementId);
     if (query.cgpaMin != null) items = items.filter((a) => a.cgpa >= query.cgpaMin!);

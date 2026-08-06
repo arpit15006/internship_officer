@@ -86,22 +86,37 @@ export function toApplication(
   const snap = (d.internshipSnapshot as Record<string, unknown>) ?? {};
   const id = (d.id as string) ?? (d.applicationId as string) ?? '';
 
-  const studentName =
-    (d.studentName as string) ?? student?.studentName ?? '';
-  const enrollmentNumber =
-    (d.enrollmentNumber as string) ?? student?.enrollmentNumber ?? (d.userId as string) ?? '';
-  const department = canonicalDept(
-    (d.department as string) ?? student?.department ?? '',
+  // What the student actually typed on this application lives in formData; it is
+  // the authoritative per-application source. Top-level fields on the document
+  // are often left blank at apply time (e.g. phone is only copied from the
+  // student profile, which may itself be empty), so every displayed string must
+  // be able to fall through to the form value. `firstStr` skips null/undefined
+  // AND empty/whitespace strings (unlike `??`, which stops at `''`).
+  const fd = (d.formData as Record<string, any> | undefined) || {};
+  const firstStr = (...vals: unknown[]): string => {
+    for (const v of vals) {
+      if (v != null && String(v).trim() !== '') return String(v).trim();
+    }
+    return '';
+  };
+
+  const studentName = firstStr(d.studentName, student?.studentName, fd.fullName);
+  const enrollmentNumber = firstStr(
+    d.enrollmentNumber,
+    student?.enrollmentNumber,
+    fd.enrollmentNumber,
+    d.userId,
   );
-  const email = (d.email as string) ?? student?.email ?? '';
-  const phone =
-    (d.phone as string) ?? student?.contactNumber ?? student?.phone ?? '';
+  const department = canonicalDept(
+    firstStr(d.department, student?.department, fd.departmentName),
+  );
+  const email = firstStr(d.email, student?.email, fd.email);
+  const phone = firstStr(d.phone, student?.contactNumber, student?.phone, fd.contact);
   // CGPA / attendance priority: explicit persisted field → joined student
   // profile → what the student typed on the application form (formData). The
   // top-level fields default to a stored 0, and `??` treats 0 as a real value,
   // so we must skip 0/blank and fall through to the form value. A genuine CGPA
   // or attendance of exactly 0 is "not recorded" in this domain, so this is safe.
-  const fd = (d.formData as Record<string, any> | undefined) || {};
   const firstPositive = (...vals: unknown[]): number => {
     for (const v of vals) {
       if (v == null || v === '') continue;
@@ -115,7 +130,6 @@ export function toApplication(
 
   let education = (d.education as Application['education']) ?? [];
   if (education.length === 0 && d.formData) {
-    const fd = d.formData as Record<string, any>;
     if (fd.instituteName || fd.departmentName) {
       education = [
         {
@@ -146,7 +160,6 @@ export function toApplication(
 
   let references = (d.references as Application['references']) ?? [];
   if (references.length === 0 && d.formData) {
-    const fd = d.formData as Record<string, any>;
     const refsList = [];
     if (fd.reference1Name) {
       refsList.push({
@@ -179,6 +192,8 @@ export function toApplication(
     email,
     phone,
     department: department as Application['department'],
+    // Filled in by the repo's enrich step from the linked advertisement.
+    postDepartment: (d.postDepartment as string) ?? null,
     cgpa,
     attendance,
     spiScores: Object.keys(spiScores).length > 0 ? spiScores : null,

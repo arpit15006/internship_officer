@@ -221,8 +221,10 @@ export default function ApplicationDetailPage({
               <Field label="Attendance" value={`${app.attendance}%`} />
               {app.semester != null ? <Field label="Semester" value={`Semester ${app.semester}`} /> : null}
               {app.backlogs != null ? <Field label="Live Backlogs" value={String(app.backlogs)} /> : null}
+              <Field label="Student Department" value={app.department} />
               <Field label="Applied" value={fmtDate(app.appliedDate)} />
-              <Field label="Advertisement" value={app.advertisementTitle} />
+              <Field label="Applied Post" value={app.advertisementTitle} />
+              {app.postDepartment ? <Field label="Post Department" value={app.postDepartment} /> : null}
             </div>
           </Card>
 

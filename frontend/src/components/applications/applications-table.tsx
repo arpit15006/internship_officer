@@ -158,9 +158,9 @@ export function ApplicationsTable({
             </Select>
           ) : null}
           <Select items={deptItems} value={department} onValueChange={(v) => { setDepartment(v ?? ALL); setPage(1); }}>
-            <SelectTrigger className="w-36 shrink-0" aria-label="Filter by department"><SelectValue /></SelectTrigger>
+            <SelectTrigger className="w-44 shrink-0" aria-label="Filter by applied (post) department"><SelectValue /></SelectTrigger>
             <SelectContent className="min-w-56">
-              <SelectItem value={ALL}>All departments</SelectItem>
+              <SelectItem value={ALL}>All post departments</SelectItem>
               {deptNames.map((d) => <SelectItem key={d} value={d}>{d}</SelectItem>)}
             </SelectContent>
           </Select>
@@ -214,7 +214,9 @@ export function ApplicationsTable({
                 </TableHead>
                 <TableHead>Student</TableHead>
                 <TableHead>Enrollment</TableHead>
-                <TableHead>Department</TableHead>
+                <TableHead>Applied Post</TableHead>
+                <TableHead>Student Dept</TableHead>
+                <TableHead>Post Dept</TableHead>
                 <TableHead className="text-right">CGPA</TableHead>
                 <TableHead className="text-right">Attendance</TableHead>
                 <TableHead>Status</TableHead>
@@ -225,11 +227,11 @@ export function ApplicationsTable({
             <TableBody>
               {isLoading ? (
                 Array.from({ length: 6 }).map((_, i) => (
-                  <TableRow key={i}><TableCell colSpan={9}><Skeleton className="h-6 w-full" /></TableCell></TableRow>
+                  <TableRow key={i}><TableCell colSpan={11}><Skeleton className="h-6 w-full" /></TableCell></TableRow>
                 ))
               ) : items.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={9} className="p-0">
+                  <TableCell colSpan={11} className="p-0">
                     <EmptyState icon={FileText} title="No applications found" description="Adjust filters to see more." />
                   </TableCell>
                 </TableRow>
@@ -245,7 +247,9 @@ export function ApplicationsTable({
                     </TableCell>
                     <TableCell className="font-medium text-foreground">{app.studentName}</TableCell>
                     <TableCell className="font-mono text-xs text-muted-foreground">{app.enrollmentNumber}</TableCell>
-                    <TableCell className="text-muted-foreground">{app.department}</TableCell>
+                    <TableCell className="max-w-[220px] truncate text-foreground" title={app.advertisementTitle || undefined}>{app.advertisementTitle || "—"}</TableCell>
+                    <TableCell className="max-w-[180px] truncate text-muted-foreground" title={app.department || undefined}>{app.department || "—"}</TableCell>
+                    <TableCell className="max-w-[180px] truncate text-muted-foreground" title={app.postDepartment || undefined}>{app.postDepartment || "—"}</TableCell>
                     <TableCell className="text-right tabular-nums">{app.cgpa.toFixed(2)}</TableCell>
                     <TableCell className="text-right tabular-nums">{app.attendance}%</TableCell>
                     <TableCell><StatusBadge status={app.status} /></TableCell>

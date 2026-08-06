@@ -227,7 +227,12 @@ export interface Application extends BaseEntity {
   enrollmentNumber: string;
   email: string;
   phone: string;
+  /** The student's OWN academic department (from their profile / form). */
   department: Department;
+  /** The department the advertisement/post is published under — the
+   *  "department in which the student applied". Used for the applications
+   *  filter. Null for legacy records with no linked advertisement. */
+  postDepartment?: string | null;
   cgpa: number;
   attendance: number; // percentage
   /** Per-semester SPI scores exactly as filled on the application form. */
