@@ -151,9 +151,9 @@ export function ApplicationsTable({
           {!fixed?.status ? (
             <Select items={STATUS_ITEMS} value={status} onValueChange={(v) => { setStatus(v ?? ALL); setPage(1); }}>
               <SelectTrigger className="w-32 shrink-0" aria-label="Filter by status"><SelectValue /></SelectTrigger>
-              <SelectContent>
-                <SelectItem value={ALL}>All statuses</SelectItem>
-                {APPLICATION_STATUSES.map((s) => <SelectItem key={s} value={s}>{s}</SelectItem>)}
+              <SelectContent className="w-60 max-w-[92vw]">
+                <SelectItem value={ALL} className="whitespace-normal break-words">All statuses</SelectItem>
+                {APPLICATION_STATUSES.map((s) => <SelectItem key={s} value={s} className="whitespace-normal break-words leading-snug">{s}</SelectItem>)}
               </SelectContent>
             </Select>
           ) : null}
