@@ -159,9 +159,9 @@ export function ApplicationsTable({
           ) : null}
           <Select items={deptItems} value={department} onValueChange={(v) => { setDepartment(v ?? ALL); setPage(1); }}>
             <SelectTrigger className="w-44 shrink-0" aria-label="Filter by applied (post) department"><SelectValue /></SelectTrigger>
-            <SelectContent className="min-w-56">
-              <SelectItem value={ALL}>All post departments</SelectItem>
-              {deptNames.map((d) => <SelectItem key={d} value={d}>{d}</SelectItem>)}
+            <SelectContent className="max-h-80 w-[420px] max-w-[92vw] overflow-y-auto">
+              <SelectItem value={ALL} className="whitespace-normal break-words">All post departments</SelectItem>
+              {deptNames.map((d) => <SelectItem key={d} value={d} className="whitespace-normal break-words leading-snug">{d}</SelectItem>)}
             </SelectContent>
           </Select>
           <Input
