@@ -32,6 +32,8 @@ export interface TemplateData {
   resetUrl?: string;
   // Freeform
   message?: string;
+  // Feedback collection
+  formLink?: string;
   [key: string]: unknown;
 }
 
@@ -414,6 +416,43 @@ export const LIFECYCLE_TEMPLATES: Record<string, Builder> = {
         ['Position', d.role],
         ['Company', d.company],
       ]) +
+      signoff(),
+  }),
+
+  coordinator_feedback_request: (d) => ({
+    subject: `Student internship feedback required${d.department ? ` — ${d.department}` : ''}`,
+    body:
+      p(`Dear ${esc(d.name || 'Coordinator')},`) +
+      p(
+        `The Internship Cell is collecting feedback on the students${
+          d.department ? ` of <strong>${esc(d.department)}</strong>` : ''
+        } who are currently interning. Kindly share your assessment by filling the feedback form linked below.`,
+      ) +
+      button('Open Feedback Form', d.formLink) +
+      p(
+        `If the button does not work, copy and paste this link into your browser:<br/><a href="${esc(
+          d.formLink,
+        )}" style="color:#4f46e5;word-break:break-all;">${esc(d.formLink)}</a>`,
+      ) +
+      signoff(),
+  }),
+
+  student_feedback_request: (d) => ({
+    subject: 'Internship feedback form — mandatory',
+    body:
+      p(`Dear ${esc(d.name || 'Student')},`) +
+      p(
+        `As part of your ongoing internship${
+          d.role ? ` as <strong>${esc(d.role)}</strong>` : ''
+        }${d.department ? ` (${esc(d.department)})` : ''}, you are required to submit your internship feedback.`,
+      ) +
+      callout(`<strong>It is mandatory to fill this feedback form.</strong> Please complete it at the earliest.`, 'warn') +
+      button('Fill Feedback Form', d.formLink) +
+      p(
+        `If the button does not work, copy and paste this link into your browser:<br/><a href="${esc(
+          d.formLink,
+        )}" style="color:#4f46e5;word-break:break-all;">${esc(d.formLink)}</a>`,
+      ) +
       signoff(),
   }),
 };

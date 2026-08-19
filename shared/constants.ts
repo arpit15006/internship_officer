@@ -96,6 +96,9 @@ export const EMAIL_TEMPLATES = [
   'student_joined',
   'completion_certificate',
   'internship_completed',
+  // Feedback collection (officer-driven Google Form links).
+  'coordinator_feedback_request',
+  'student_feedback_request',
 ] as const;
 export type EmailTemplate = (typeof EMAIL_TEMPLATES)[number];
 
@@ -123,6 +126,8 @@ export const EMAIL_TEMPLATE_LABELS: Record<EmailTemplate, string> = {
   student_joined: 'Student Joined Email',
   completion_certificate: 'Completion Certificate Email',
   internship_completed: 'Internship Completed Email',
+  coordinator_feedback_request: 'Coordinator Feedback Request',
+  student_feedback_request: 'Student Feedback Request',
 };
 
 // ---------------------------------------------------------------------------

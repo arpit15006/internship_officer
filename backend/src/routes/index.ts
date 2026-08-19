@@ -15,6 +15,7 @@ import reportRoutes from './reportRoutes';
 import dashboardRoutes from './dashboardRoutes';
 import departmentRoutes from './departmentRoutes';
 import instituteRoutes from './instituteRoutes';
+import feedbackRoutes from './feedbackRoutes';
 
 const router = Router();
 
@@ -44,6 +45,7 @@ protectedRouter.use('/institutes', instituteRoutes);
 protectedRouter.use('/advertisements', advertisementRoutes);
 protectedRouter.use('/applications', applicationRoutes);
 protectedRouter.use('/emails', emailRoutes);
+protectedRouter.use('/feedback', feedbackRoutes);
 protectedRouter.use('/notifications', notificationRoutes);
 protectedRouter.use('/reports', reportRoutes);
 
