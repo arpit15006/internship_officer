@@ -85,6 +85,7 @@ export function ApplicationsTable({
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState<string>(ALL);
   const [department, setDepartment] = useState<string>(ALL);
+  const [gender, setGender] = useState<string>(ALL);
   const { data: deptData } = useDepartments();
   const deptNames = deptData?.length ? deptData.map((d) => d.name) : [...DEPARTMENTS];
   const deptItems: Record<string, string> = { [ALL]: "All departments", ...Object.fromEntries(deptNames.map((d) => [d, d])) };
@@ -104,6 +105,7 @@ export function ApplicationsTable({
     search: search || undefined,
     status: status === ALL ? undefined : (status as ApplicationStatus),
     department: department === ALL ? undefined : (department as (typeof DEPARTMENTS)[number]),
+    gender: gender === ALL ? undefined : gender,
     cgpaMin: cgpaMin ? Number(cgpaMin) : undefined,
     dateFrom: dateFrom || undefined,
     dateTo: dateTo || undefined,
@@ -162,6 +164,15 @@ export function ApplicationsTable({
             <SelectContent className="max-h-80 w-[420px] max-w-[92vw] overflow-y-auto">
               <SelectItem value={ALL} className="whitespace-normal break-words">All post departments</SelectItem>
               {deptNames.map((d) => <SelectItem key={d} value={d} className="whitespace-normal break-words leading-snug">{d}</SelectItem>)}
+            </SelectContent>
+          </Select>
+          <Select items={{ [ALL]: "All genders", male: "Male", female: "Female", other: "Other" }} value={gender} onValueChange={(v) => { setGender(v ?? ALL); setPage(1); }}>
+            <SelectTrigger className="w-32 shrink-0" aria-label="Filter by gender"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value={ALL}>All genders</SelectItem>
+              <SelectItem value="male">Male</SelectItem>
+              <SelectItem value="female">Female</SelectItem>
+              <SelectItem value="other">Other</SelectItem>
             </SelectContent>
           </Select>
           <Input
@@ -245,7 +256,10 @@ export function ApplicationsTable({
                         aria-label={`Select ${app.studentName}`}
                       />
                     </TableCell>
-                    <TableCell className="font-medium text-foreground">{app.studentName}</TableCell>
+                    <TableCell>
+                      <div className="font-medium text-foreground">{app.studentName}</div>
+                      {app.gender ? <div className="text-xs text-muted-foreground capitalize">{app.gender}</div> : null}
+                    </TableCell>
                     <TableCell className="font-mono text-xs text-muted-foreground">{app.enrollmentNumber}</TableCell>
                     <TableCell className="whitespace-nowrap text-foreground">{app.advertisementTitle || "—"}</TableCell>
                     <TableCell className="whitespace-nowrap text-muted-foreground">{app.department || "—"}</TableCell>

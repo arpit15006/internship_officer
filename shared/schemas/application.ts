@@ -16,6 +16,8 @@ export const applicationQuerySchema = paginationQuery.extend({
   // Cell", "TEC Cell") as well as any academic department. Whitelisted string.
   department: z.string().trim().max(80).optional(),
   advertisementId: idSchema.optional(),
+  // Filter by gender bucket: 'male' | 'female' | 'other' (matched loosely).
+  gender: z.string().trim().max(20).optional(),
   cgpaMin: z.coerce.number().min(0).max(10).optional(),
   cgpaMax: z.coerce.number().min(0).max(10).optional(),
   dateFrom: isoDate.optional(),

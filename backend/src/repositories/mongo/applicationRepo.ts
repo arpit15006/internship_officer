@@ -150,6 +150,18 @@ export const mongoApplicationRepo: ApplicationRepository = {
       items = items.filter((a) => (a.postDepartment || a.department) === query.department);
     if (query.advertisementId)
       items = items.filter((a) => a.advertisementId === query.advertisementId);
+    if (query.gender) {
+      // Bucket free-text gender by first letter so "Male"/"male"/"M" all match.
+      const bucket = (g: unknown): string => {
+        const s = String(g ?? '').trim().toLowerCase();
+        if (!s) return '';
+        if (s[0] === 'm') return 'male';
+        if (s[0] === 'f') return 'female';
+        return 'other';
+      };
+      const want = bucket(query.gender);
+      items = items.filter((a) => bucket(a.gender) === want);
+    }
     if (query.cgpaMin != null) items = items.filter((a) => a.cgpa >= query.cgpaMin!);
     if (query.cgpaMax != null) items = items.filter((a) => a.cgpa <= query.cgpaMax!);
     if (query.dateFrom) items = items.filter((a) => a.appliedDate >= query.dateFrom!);

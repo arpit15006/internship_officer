@@ -227,6 +227,8 @@ export interface Application extends BaseEntity {
   enrollmentNumber: string;
   email: string;
   phone: string;
+  /** Gender as entered on the application form (free text: Male/Female/Other). */
+  gender?: string | null;
   /** The student's OWN academic department (from their profile / form). */
   department: Department;
   /** The department the advertisement/post is published under — the

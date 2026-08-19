@@ -191,6 +191,7 @@ export function toApplication(
     enrollmentNumber,
     email,
     phone,
+    gender: firstStr(fd.gender, (student as Record<string, unknown> | null)?.gender) || null,
     department: department as Application['department'],
     // Filled in by the repo's enrich step from the linked advertisement.
     postDepartment: (d.postDepartment as string) ?? null,
