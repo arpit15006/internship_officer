@@ -49,7 +49,7 @@ export function DatePicker({
           )}
         >
           <CalendarIcon className="mr-1.5 h-3.5 w-3.5 text-muted-foreground" />
-          {date ? format(date, "PPP") : <span>{placeholder}</span>}
+          {date ? format(date, "dd MMM yyyy") : <span>{placeholder}</span>}
         </Button>
       </PopoverTrigger>
       <PopoverContent className="w-auto p-0" align="start">
