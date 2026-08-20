@@ -38,6 +38,9 @@ export function CoordinatorFeedback() {
   const toggleDept = (name: string) =>
     setSelected((prev) => (prev.includes(name) ? prev.filter((d) => d !== name) : [...prev, name]));
 
+  const allSelected = deptNames.length > 0 && selected.length === deptNames.length;
+  const toggleSelectAll = () => setSelected(allSelected ? [] : [...deptNames]);
+
   const addCustom = () => {
     const e = customEmail.trim();
     if (!e) return;
@@ -73,7 +76,17 @@ export function CoordinatorFeedback() {
     <div className="grid gap-4 lg:grid-cols-2">
       {/* Left: pick departments */}
       <Card className="flex flex-col p-4">
-        <Label className="mb-2 text-sm font-semibold">1. Select department(s)</Label>
+        <div className="mb-2 flex items-center justify-between gap-2">
+          <Label className="text-sm font-semibold">1. Select department(s)</Label>
+          <button
+            type="button"
+            onClick={toggleSelectAll}
+            disabled={deptNames.length === 0}
+            className="text-xs font-semibold text-indigo-600 hover:underline disabled:opacity-50"
+          >
+            {allSelected ? "Clear all" : `Select all (${deptNames.length})`}
+          </button>
+        </div>
         <div className="relative mb-2">
           <Search className="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
           <Input placeholder="Search department…" className="pl-8" value={deptQuery} onChange={(e) => setDeptQuery(e.target.value)} />
