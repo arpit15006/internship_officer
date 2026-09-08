@@ -15,10 +15,14 @@ export const globalLimiter = rateLimit({
   message: tooMany,
 });
 
-/** Stricter limiter for auth — slows brute force / credential stuffing. */
+/**
+ * Stricter limiter for the officer login route — this is a privileged, low-user
+ * portal (~a dozen officers), so a tight cap gives strong brute-force / credential
+ * -stuffing protection on high-value accounts without inconveniencing real logins.
+ */
 export const authLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
-  max: 1000,
+  max: 50,
   standardHeaders: true,
   legacyHeaders: false,
   message: {
