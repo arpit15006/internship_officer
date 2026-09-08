@@ -19,6 +19,8 @@ import { recordAudit } from './auditService';
 import { notify } from './notificationService';
 import { autoNotifyStudent, forwardToCoordinator } from './emailService';
 import { sendTemplateEmail } from '../email/mailer';
+import { renderOfferLetter } from './documentService';
+import { logger } from '../config/logger';
 import type { ActorContext } from './context';
 
 export interface ApplicationDetail extends Application {
@@ -378,8 +380,36 @@ export async function readyToJoinApplication(
     link: `/applications/${id}`,
   });
 
-  // Offer-letter emailing removed (college rule): joining details are recorded
-  // and visible in the portals, but no offer letter is generated or emailed.
+  // Generate the offer-letter PDF and email it to the student. Best-effort and
+  // fire-and-forget: an email failure never blocks the Ready-To-Join action.
+  void (async () => {
+    try {
+      if (!updated.email) return;
+      const bytes = await renderOfferLetter(updated as unknown as Record<string, unknown>);
+      await sendTemplateEmail({
+        to: updated.email,
+        toName: updated.studentName,
+        template: 'offer_letter',
+        data: {
+          name: updated.studentName,
+          role: updated.advertisementTitle,
+          department: updated.assignedDepartment || updated.department,
+          joiningDate: input.startDate,
+        },
+        attachments: [
+          {
+            filename: `Offer_Letter_${updated.enrollmentNumber || updated.id}.pdf`,
+            content: Buffer.from(bytes),
+            contentType: 'application/pdf',
+          },
+        ],
+        applicationId: updated.id,
+        actor,
+      });
+    } catch (err) {
+      logger.error('offer_letter email failed', { err, applicationId: id });
+    }
+  })();
 
   return updated;
 }
