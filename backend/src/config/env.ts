@@ -68,6 +68,13 @@ export const env = {
     // single inbox; replace with the college's universal (fan-out) address via
     // ADVERTISEMENT_BROADCAST_EMAIL in .env — no code change needed.
     adBroadcast: process.env.ADVERTISEMENT_BROADCAST_EMAIL ?? 'arpit6814@gmail.com',
+    // SMTP connection-pool throughput. Defaults suit a real SMTP relay; raise
+    // via .env for the university SMTP (e.g. EMAIL_RATE_LIMIT=60), or lower for
+    // Gmail if it throttles. No code change needed to retune.
+    poolMaxConnections: parseInt(process.env.EMAIL_MAX_CONNECTIONS ?? '15', 10),
+    poolMaxMessages: parseInt(process.env.EMAIL_MAX_MESSAGES ?? '300', 10),
+    poolRateDelta: parseInt(process.env.EMAIL_RATE_DELTA ?? '1000', 10),
+    poolRateLimit: parseInt(process.env.EMAIL_RATE_LIMIT ?? '25', 10),
     // Human-readable provider label recorded on every email log entry.
     provider: process.env.SMTP_HOST ? 'gmail-smtp' : 'ethereal',
   },
