@@ -10,7 +10,9 @@ import { repos } from '../repositories';
 import { env } from '../config/env';
 import { logger } from '../config/logger';
 import { sendWithRetry } from '../email/mailer';
+import type { EmailAttachment } from '../email/provider';
 import { renderTemplate } from '../email/templates';
+import { renderOfferLetter } from './documentService';
 import { makeId, nowIso } from '../utils/ids';
 import { sanitizeText } from '../utils/sanitize';
 import { NotFoundError } from '../utils/errors';
@@ -52,7 +54,29 @@ export async function dispatchTemplateEmail(params: {
     : rendered.html;
   const text = params.messageOverride ? sanitizeText(params.messageOverride) : rendered.text;
 
-  const result = await sendWithRetry({ to: app.email, subject, html, text });
+  // The offer letter email carries the generated offer-letter PDF as an
+  // attachment. Best-effort: if rendering fails, the email still goes out.
+  const attachments: EmailAttachment[] = [];
+  if (template === 'offer_letter') {
+    try {
+      const bytes = await renderOfferLetter(app as unknown as Record<string, unknown>);
+      attachments.push({
+        filename: `Offer_Letter_${app.enrollmentNumber || app.id}.pdf`,
+        content: Buffer.from(bytes),
+        contentType: 'application/pdf',
+      });
+    } catch (err) {
+      logger.error('offer_letter PDF render failed (sending without attachment)', { err, applicationId: app.id });
+    }
+  }
+
+  const result = await sendWithRetry({
+    to: app.email,
+    subject,
+    html,
+    text,
+    attachments: attachments.length ? attachments : undefined,
+  });
 
   const log: EmailLog = {
     id: makeId('eml'),
