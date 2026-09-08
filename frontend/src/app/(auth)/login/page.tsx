@@ -13,7 +13,6 @@ import {
   ClipboardCheck,
   GraduationCap,
   AlertCircle,
-  Sparkles,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -22,8 +21,6 @@ import { loginSchema, type LoginInput } from "@/lib/validation";
 import { useLogin } from "@/lib/queries/auth";
 import { ApiError } from "@/lib/api";
 
-// Demo helper is a development convenience only — never rendered in production.
-const isDev = process.env.NODE_ENV !== "production";
 const YEAR = new Date().getFullYear();
 
 const HIGHLIGHTS = [
@@ -42,18 +39,11 @@ export default function LoginPage() {
     register,
     handleSubmit,
     setError,
-    setValue,
     formState: { errors, isSubmitting },
   } = useForm<LoginInput>({
     resolver: zodResolver(loginSchema),
     defaultValues: { email: "", password: "" },
   });
-
-  // Demo credentials match the seeded officer account.
-  const fillDemoCredentials = () => {
-    setValue("email", "officer@icmp.local", { shouldValidate: true });
-    setValue("password", "ChangeMe@123", { shouldValidate: true });
-  };
 
   const onSubmit = async (values: LoginInput) => {
     try {
@@ -197,17 +187,6 @@ export default function LoginPage() {
               )}
             </Button>
 
-            {isDev ? (
-              <Button
-                type="button"
-                variant="outline"
-                className="w-full cursor-pointer"
-                onClick={fillDemoCredentials}
-                disabled={isSubmitting}
-              >
-                <Sparkles className="size-4" /> Use demo credentials
-              </Button>
-            ) : null}
           </form>
 
           <div className="mt-8 space-y-4">
