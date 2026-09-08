@@ -439,21 +439,25 @@ export async function renderOfferLetter(app: Record<string, unknown>): Promise<U
   const bandH = 96;
   page.drawRectangle({ x: 0, y: H - bandH, width: W, height: bandH, color: navy });
   page.drawRectangle({ x: 0, y: H - bandH - 3, width: W, height: 3, color: gold });
-  // Crest in a white disc
+  // Crest — the standalone Parul badge sits directly on the navy band (no disc).
   const cx = M + 26, cy = H - bandH / 2;
-  page.drawEllipse({ x: cx, y: cy, xScale: 30, yScale: 30, color: white });
-  const logoBytes = await loadLogo();
   let logoDrawn = false;
-  if (logoBytes) {
+  const badgePaths = [
+    path.resolve(__dirname, '..', 'assets', 'pu-badge.png'),
+    path.resolve(process.cwd(), 'src', 'assets', 'pu-badge.png'),
+    path.resolve(process.cwd(), 'assets', 'pu-badge.png'),
+  ];
+  for (const bp of badgePaths) {
     try {
-      const img = await pdf.embedPng(logoBytes);
-      const h = 40, w = (img.width / img.height) * h;
-      page.drawImage(img, { x: cx - w / 2, y: cy - h / 2, width: w, height: h });
+      const img = await pdf.embedPng(await fs.readFile(bp));
+      const s = 58;
+      page.drawImage(img, { x: M, y: cy - s / 2, width: s, height: s });
       logoDrawn = true;
-    } catch { /* fall through to monogram */ }
+      break;
+    } catch { /* try next path */ }
   }
-  if (!logoDrawn) CT('PU', cx, cy - 7, 20, bold, navy);
-  const tx = cx + 46;
+  if (!logoDrawn) CT('PU', cx, cy - 7, 20, bold, white);
+  const tx = M + 74;
   T('PARUL UNIVERSITY', tx, cy + 12, 19, bold, white);
   T('Training & Placement (Internship) Cell', tx, cy - 4, 10.5, font, rgb(0.82, 0.85, 0.94));
   T('Waghodia Road, Vadodara, Gujarat — 391760', tx, cy - 18, 8, font, rgb(0.72, 0.76, 0.88));

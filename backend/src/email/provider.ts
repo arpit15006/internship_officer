@@ -57,10 +57,10 @@ class NodemailerProvider implements EmailProvider {
           // email — the single biggest win for multi-recipient sends. The built
           // -in rate limiter keeps us within the SMTP provider's limits.
           pool: true,
-          maxConnections: 5,
-          maxMessages: 100,
+          maxConnections: 10,
+          maxMessages: 200,
           rateDelta: 1000,
-          rateLimit: 6, // ≤6 messages/sec across the pool
+          rateLimit: 14, // ≤14 messages/sec across the pool
         });
         logger.info('Email transport: configured SMTP (pooled)', { host: env.email.host });
       } else {

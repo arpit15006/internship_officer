@@ -110,7 +110,7 @@ export async function sendCoordinatorFeedback(
     );
   }
 
-  const logs = await runPool(recipients, 8, (r) =>
+  const logs = await runPool(recipients, 15, (r) =>
     sendTemplateEmail({
       to: r.email,
       toName: r.name || undefined,
@@ -173,7 +173,7 @@ export async function sendStudentFeedback(
   const withEmail = interning.filter((a) => a.email);
   const noEmail = interning.length - withEmail.length;
 
-  const logs = await runPool(withEmail, 8, (a) =>
+  const logs = await runPool(withEmail, 15, (a) =>
     sendTemplateEmail({
       to: a.email,
       toName: a.studentName,
