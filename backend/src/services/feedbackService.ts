@@ -8,6 +8,24 @@ import type { ActorContext } from './context';
 
 const norm = (s: unknown) => String(s ?? '').trim().toLowerCase();
 
+/**
+ * Run an async worker over items with a bounded concurrency. Emails then overlap
+ * (instead of one-at-a-time), while the pooled SMTP transport rate-limits actual
+ * delivery — turning an N×handshake serial send into a fast parallel one.
+ */
+async function runPool<T, R>(items: T[], concurrency: number, worker: (item: T) => Promise<R>): Promise<R[]> {
+  const results: R[] = new Array(items.length);
+  let next = 0;
+  const runners = Array.from({ length: Math.min(concurrency, items.length) }, async () => {
+    while (next < items.length) {
+      const idx = next++;
+      results[idx] = await worker(items[idx]);
+    }
+  });
+  await Promise.all(runners);
+  return results;
+}
+
 export interface CoordinatorRecipient {
   department: string;
   email: string | null;
@@ -92,16 +110,15 @@ export async function sendCoordinatorFeedback(
     );
   }
 
-  let sent = 0;
-  for (const r of recipients) {
-    const log = await sendTemplateEmail({
+  const logs = await runPool(recipients, 8, (r) =>
+    sendTemplateEmail({
       to: r.email,
       toName: r.name || undefined,
       template: 'coordinator_feedback_request',
       data: { name: r.name || 'Coordinator', department: r.department, formLink: input.formLink },
-    });
-    if (log.deliveryStatus === 'sent') sent += 1;
-  }
+    }),
+  );
+  const sent = logs.filter((log) => log.deliveryStatus === 'sent').length;
 
   return { sent, recipients: recipients.map((r) => r.email), unassignedDepartments };
 }
@@ -153,15 +170,11 @@ export async function sendStudentFeedback(
 ): Promise<{ sent: number; skipped: number }> {
   const apps = await repos.applications.findManyByIds(input.applicationIds);
   const interning = apps.filter((a) => INTERNING_STATUSES.includes(a.status));
+  const withEmail = interning.filter((a) => a.email);
+  const noEmail = interning.length - withEmail.length;
 
-  let sent = 0;
-  let skipped = 0;
-  for (const a of interning) {
-    if (!a.email) {
-      skipped += 1;
-      continue;
-    }
-    const log = await sendTemplateEmail({
+  const logs = await runPool(withEmail, 8, (a) =>
+    sendTemplateEmail({
       to: a.email,
       toName: a.studentName,
       template: 'student_feedback_request',
@@ -172,9 +185,9 @@ export async function sendStudentFeedback(
         formLink: input.formLink,
       },
       applicationId: a.id,
-    });
-    if (log.deliveryStatus === 'sent') sent += 1;
-    else skipped += 1;
-  }
+    }),
+  );
+  const sent = logs.filter((log) => log.deliveryStatus === 'sent').length;
+  const skipped = noEmail + (withEmail.length - sent);
   return { sent, skipped };
 }
