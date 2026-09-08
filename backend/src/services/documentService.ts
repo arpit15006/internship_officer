@@ -410,6 +410,14 @@ export async function renderOfferLetter(app: Record<string, unknown>): Promise<U
     page.drawText(s, { x: xr - f.widthOfTextAtSize(s, size), y, size, font: f, color });
   const CT = (s: string, cx: number, y: number, size: number, f = font, color = dark) =>
     page.drawText(s, { x: cx - f.widthOfTextAtSize(s, size) / 2, y, size, font: f, color });
+  // Draw a single-line value that must not overflow its cell: shrink the font
+  // (down to 6pt) until it fits maxW, so long values never spill past the box.
+  const fit = (s: string, x: number, y: number, size: number, maxW: number, f = font, color = dark) => {
+    const str = s ?? '';
+    let sz = size;
+    while (sz > 6 && f.widthOfTextAtSize(str, sz) > maxW) sz -= 0.5;
+    page.drawText(str, { x, y, size: sz, font: f, color });
+  };
   const wrap = (s: string, f: typeof font, size: number, maxW: number): string[] => {
     const words = String(s).split(/\s+/).filter(Boolean);
     const lines: string[] = [];
@@ -499,9 +507,9 @@ export async function renderOfferLetter(app: Record<string, unknown>): Promise<U
   const c1 = M + 16, c1v = M + 108, c2 = M + 270, c2v = M + 360;
   for (const [l1, v1, l2, v2] of rows) {
     T(l1, c1, ry, 8.5, bold, gray);
-    T(dashv(v1), c1v, ry, 10, font, dark);
+    fit(dashv(v1), c1v, ry, 10, c2 - c1v - 10, font, dark);
     T(l2, c2, ry, 8.5, bold, gray);
-    T(dashv(v2), c2v, ry, 10, font, dark);
+    fit(dashv(v2), c2v, ry, 10, RIGHT - c2v - 12, font, dark);
     ry -= 22;
   }
   y = cardTop - cardH - 18;
