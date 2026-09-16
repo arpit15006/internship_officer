@@ -4,6 +4,7 @@ import cors from 'cors';
 import cookieParser from 'cookie-parser';
 import { env } from './config/env';
 import { globalLimiter } from './middleware/rateLimit';
+import { csrfGuard } from './middleware/csrf';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler';
 import apiRoutes from './routes';
 import { contextStore } from './utils/compatibility';
@@ -36,6 +37,11 @@ export function createApp() {
   app.get('/api/health', (_req, res) => {
     res.json({ success: true, data: { status: 'ok' } });
   });
+
+  // Reject cross-site state-changing requests before any handler runs. Must sit
+  // after cookieParser (so the session is already resolvable for logging) and
+  // before the routers.
+  app.use('/api', csrfGuard);
 
   // Global rate limit on the API surface.
   app.use('/api', globalLimiter);

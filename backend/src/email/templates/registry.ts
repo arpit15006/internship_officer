@@ -75,11 +75,19 @@ export function layout(opts: { title: string; bodyHtml: string; preheader?: stri
 </html>`;
 }
 
-function esc(s: unknown): string {
+/**
+ * HTML-escape an untrusted value.
+ *
+ * Quotes are escaped too: button() interpolates into a double-quoted href, so
+ * escaping only &<> would let a quote break out of the attribute.
+ */
+export function esc(s: unknown): string {
   return String(s ?? '')
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;');
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 }
 
 export function p(html: string): string {

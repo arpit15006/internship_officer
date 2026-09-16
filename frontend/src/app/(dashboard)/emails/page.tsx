@@ -316,6 +316,8 @@ function Composer({ initialApplicationId }: { initialApplicationId: string }) {
         </div>
         {preview ? (
           <iframe
+            // A srcDoc frame without sandbox inherits this origin; "" grants nothing.
+            sandbox=""
             title="Email preview"
             srcDoc={preview.html}
             className="h-[520px] w-full flex-1 rounded-[var(--radius)] border border-border bg-white"

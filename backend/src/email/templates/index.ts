@@ -1,5 +1,5 @@
 import type { Advertisement, Application, EmailTemplate } from '@icmp/shared';
-import { renderLifecycleTemplate, type TemplateData } from './registry';
+import { esc, renderLifecycleTemplate, type TemplateData } from './registry';
 
 export interface RenderedEmail {
   subject: string;
@@ -63,10 +63,15 @@ export function renderTemplate(
   app: Application,
   ad: Advertisement | null,
 ): RenderedEmail {
-  const role = ad?.title ?? app.advertisementTitle;
-  const dept = ad?.department ?? app.department;
+  // Every value below reaches an HTML body and, through the officer preview,
+  // a rendered frame. They come from the SHARED applications/advertisements
+  // collections, which the Student portal writes — studentName in particular is
+  // whatever a self-registering user typed. Escape at the boundary.
+  const role = esc(ad?.title ?? app.advertisementTitle);
+  const dept = esc(ad?.department ?? app.department);
+  const studentName = esc(app.studentName);
   const interview = ad
-    ? `${ad.interviewDate?.slice(0, 10)} at ${ad.interviewTime}${ad.venue ? `, ${ad.venue}` : ''}`
+    ? esc(`${ad.interviewDate?.slice(0, 10)} at ${ad.interviewTime}${ad.venue ? `, ${ad.venue}` : ''}`)
     : '';
 
   let subject = '';
@@ -76,7 +81,7 @@ export function renderTemplate(
     case 'shortlist':
       subject = `You have been shortlisted — ${role}`;
       body =
-        p(`Dear ${app.studentName},`) +
+        p(`Dear ${studentName},`) +
         p(`Congratulations! You have been <strong>shortlisted</strong> for the <strong>${role}</strong> internship (${dept}).`) +
         p(`Our team will share the next steps with you shortly. Please keep an eye on your inbox.`) +
         p(`Best regards,<br/>Internship Cell`);
@@ -84,7 +89,7 @@ export function renderTemplate(
     case 'interview_call':
       subject = `Interview call — ${role}`;
       body =
-        p(`Dear ${app.studentName},`) +
+        p(`Dear ${studentName},`) +
         p(`You are invited to attend the interview for the <strong>${role}</strong> internship (${dept}).`) +
         (interview ? p(`<strong>Schedule:</strong> ${interview}`) : '') +
         p(`Please carry a copy of your resume and a valid ID. We look forward to meeting you.`) +
@@ -93,7 +98,7 @@ export function renderTemplate(
     case 'rejection':
       subject = `Update on your application — ${role}`;
       body =
-        p(`Dear ${app.studentName},`) +
+        p(`Dear ${studentName},`) +
         p(`Thank you for applying for the <strong>${role}</strong> internship (${dept}).`) +
         p(`After careful consideration, we regret to inform you that you have not been selected to proceed at this time.`) +
         p(`We genuinely appreciate your interest and encourage you to apply for future opportunities.`) +
@@ -102,11 +107,11 @@ export function renderTemplate(
     case 'round_completion':
       subject = `Round 1 completed — ${role}`;
       body =
-        p(`Dear ${app.studentName},`) +
+        p(`Dear ${studentName},`) +
         p(`This is to confirm that you have completed <strong>Round 1</strong> for the <strong>${role}</strong> internship (${dept}).`) +
         (app.roundOne
-          ? p(`<strong>Date:</strong> ${app.roundOne.date}<br/><strong>Time:</strong> ${app.roundOne.time}<br/><strong>Venue:</strong> ${app.roundOne.venue}` +
-              (app.roundOne.contactPerson ? `<br/><strong>Contact Person:</strong> ${app.roundOne.contactPerson}` : ''))
+          ? p(`<strong>Date:</strong> ${esc(app.roundOne.date)}<br/><strong>Time:</strong> ${esc(app.roundOne.time)}<br/><strong>Venue:</strong> ${esc(app.roundOne.venue)}` +
+              (app.roundOne.contactPerson ? `<br/><strong>Contact Person:</strong> ${esc(app.roundOne.contactPerson)}` : ''))
           : '') +
         p(`We will notify you about the outcome and any subsequent rounds soon.`) +
         p(`Best regards,<br/>Internship Cell`);
