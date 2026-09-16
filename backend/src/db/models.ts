@@ -296,9 +296,19 @@ const auditSchema = new Schema(
     newValue: { type: Schema.Types.Mixed, default: null },
     ip: { type: String, default: '' },
     timestamp: { type: String, required: true },
+    /**
+     * TTL anchor. `timestamp` is an ISO string, which a MongoDB TTL index
+     * cannot act on, so retention is carried by this Date instead. It MUST be
+     * declared: the schema is strict, and an undeclared field is silently
+     * dropped on write.
+     */
+    expireAt: { type: Date, default: null },
   },
   baseOptions,
 );
+// Server-side expiry. Rows written before this field existed have null and are
+// kept indefinitely, which is the safe direction.
+auditSchema.index({ expireAt: 1 }, { expireAfterSeconds: 0 });
 export const AuditLogModel = makeModel<AuditLog>('AuditLog', auditSchema, 'auditLogs');
 
 // ---------------------------------------------------------------------------

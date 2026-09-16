@@ -4,29 +4,24 @@ import { AuditLogModel } from '../../db/models';
 import { cleanMany } from './helpers';
 import { aggregateCollection } from '../../utils/compatibility';
 
-// Keep only the newest MAX_AUDIT records in the shared auditLogs collection.
-// After each write, evict the oldest entries beyond the cap (rolling window).
-const MAX_AUDIT = 500;
-async function enforceAuditCap(): Promise<void> {
-  try {
-    const total = await AuditLogModel.countDocuments();
-    if (total <= MAX_AUDIT) return;
-    const oldest = await AuditLogModel.find({}, { _id: 1 })
-      .sort({ timestamp: 1 })
-      .limit(total - MAX_AUDIT)
-      .lean();
-    if (oldest.length) {
-      await AuditLogModel.deleteMany({ _id: { $in: oldest.map((o) => o._id) } });
-    }
-  } catch {
-    /* best-effort — never break the primary action */
-  }
+// Retention is a TIME policy, never a per-write side effect.
+//
+// The auditLogs collection is SHARED with the Student and Coordinator portals,
+// whose PUBLIC endpoints write audit rows (a failed login needs no account). A
+// write-triggered cap therefore let an unauthenticated actor evict this
+// portal's records simply by generating traffic. Rows carry an `expireAt` Date
+// and the server expires them on its own schedule (see db/models.ts) —
+// `timestamp` is an ISO string, which a TTL index cannot act on.
+const AUDIT_RETENTION_DAYS = parseInt(process.env.AUDIT_RETENTION_DAYS ?? '730', 10);
+
+/** Absolute expiry stamp for a new audit row; the TTL monitor reads this. */
+function auditExpiry(): Date {
+  return new Date(Date.now() + AUDIT_RETENTION_DAYS * 24 * 60 * 60 * 1000);
 }
 
 export const mongoAuditRepo: AuditLogRepository = {
   async append(entry) {
-    await AuditLogModel.create(entry);
-    await enforceAuditCap();
+    await AuditLogModel.create({ ...entry, expireAt: auditExpiry() });
   },
 
   async listByEntity(entity, entityId) {
