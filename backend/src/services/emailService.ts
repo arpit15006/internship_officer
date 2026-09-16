@@ -164,66 +164,6 @@ export async function autoNotifyStudent(
   }
 }
 
-/**
- * Forward a shortlisted application to the coordinator authority by email.
- * Best-effort; logged but never blocks the shortlist action.
- */
-export async function forwardToCoordinator(
-  actor: ActorContext,
-  app: Application,
-): Promise<void> {
-  try {
-    const ad = await repos.advertisements.findById(app.advertisementId);
-    const role = ad?.title ?? app.advertisementTitle;
-    const subject = `Shortlisted candidate forwarded — ${app.studentName} (${role})`;
-    const html = `<!doctype html><html><body style="font-family:Segoe UI,Arial,sans-serif;color:#1f2430;">
-      <h2 style="color:#4f46e5;">Shortlisted candidate forwarded</h2>
-      <p>The Internship Cell has shortlisted the following candidate for your review:</p>
-      <table style="border-collapse:collapse;font-size:14px;">
-        <tr><td style="padding:4px 12px 4px 0;color:#6b7280;">Name</td><td><strong>${app.studentName}</strong></td></tr>
-        <tr><td style="padding:4px 12px 4px 0;color:#6b7280;">Enrollment</td><td>${app.enrollmentNumber}</td></tr>
-        <tr><td style="padding:4px 12px 4px 0;color:#6b7280;">Department</td><td>${app.department}</td></tr>
-        <tr><td style="padding:4px 12px 4px 0;color:#6b7280;">CGPA</td><td>${app.cgpa}</td></tr>
-        <tr><td style="padding:4px 12px 4px 0;color:#6b7280;">Position</td><td>${role}</td></tr>
-        <tr><td style="padding:4px 12px 4px 0;color:#6b7280;">Email</td><td>${app.email}</td></tr>
-        <tr><td style="padding:4px 12px 4px 0;color:#6b7280;">Phone</td><td>${app.phone}</td></tr>
-      </table>
-      <p style="margin-top:16px;color:#6b7280;font-size:12px;">Forwarded by ${actor.userName}, Internship Cell.</p>
-    </body></html>`;
-    const text = `Shortlisted candidate forwarded\n\n${app.studentName} (${app.enrollmentNumber})\n${app.department} · CGPA ${app.cgpa}\nPosition: ${role}\nEmail: ${app.email} · Phone: ${app.phone}\n\nForwarded by ${actor.userName}, Internship Cell.`;
-
-    const result = await sendWithRetry({ to: env.email.coordinator, subject, html, text });
-
-    const log: EmailLog = {
-      id: makeId('eml'),
-      recipient: env.email.coordinator,
-      recipientName: 'Cell Coordinator',
-      applicationId: app.id,
-      template: 'shortlist',
-      subject,
-      sentBy: actor.userId,
-      sentByName: actor.userName,
-      sentAt: nowIso(),
-      deliveryStatus: result.status,
-      previewUrl: result.previewUrl,
-      error: result.error,
-      provider: env.email.provider,
-      messageId: result.messageId,
-      retryCount: result.retryCount,
-    };
-    await repos.emails.append(log);
-    await recordAudit({
-      actor,
-      action: 'EMAIL_SENT',
-      entity: 'email',
-      entityId: log.id,
-      newValue: { template: 'forward_to_coordinator', recipient: log.recipient, deliveryStatus: log.deliveryStatus },
-    });
-  } catch (err) {
-    logger.error('forwardToCoordinator failed', { err, applicationId: app.id });
-  }
-}
-
 export async function listEmailLogs(query: EmailLogQuery) {
   return repos.emails.list(query);
 }

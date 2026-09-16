@@ -33,7 +33,6 @@ export const shortlistSchema = z.object({
   venue: requiredText('Venue', 1, 200),
   remarks: longText(2000).optional().default(''),
   notifyStudent: z.boolean().optional().default(true),
-  forwardToCoordinator: z.boolean().optional().default(true),
 });
 export type ShortlistInput = z.infer<typeof shortlistSchema>;
 

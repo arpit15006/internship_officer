@@ -25,20 +25,25 @@ export const logger = winston.createLogger({
     }),
     new winston.transports.File({
       filename: path.join(logDir, 'combined.log'),
+      maxsize: 10 * 1024 * 1024,
+      maxFiles: 5,
+      tailable: true,
     }),
   ],
 });
 
-if (!env.isProd) {
-  logger.add(
-    new winston.transports.Console({
-      format: winston.format.combine(
-        winston.format.colorize(),
-        winston.format.simple(),
-      ),
-    }),
-  );
-}
+// Console transport is added in EVERY environment. In production the process
+// is supervised (PM2) or containerised (Render), and BOTH capture stdout — a
+// file on an ephemeral disk is not readable after a redeploy, which used to
+// leave production incidents completely undebuggable. Files stay as the
+// on-VPS copy, with rotation so they cannot fill the disk.
+logger.add(
+  new winston.transports.Console({
+    format: env.isProd
+      ? baseFormat // structured JSON for log aggregation
+      : winston.format.combine(winston.format.colorize(), winston.format.simple()),
+  }),
+);
 
 /** Dedicated, append-only audit logger -> audit.log (never deleted). */
 export const auditLogger = winston.createLogger({

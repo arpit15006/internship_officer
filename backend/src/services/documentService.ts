@@ -5,6 +5,12 @@ import path from 'path';
 import { nowIso } from '../utils/ids';
 import { ApplicationModel } from '../db/models';
 
+// All official documents are dated in India Standard Time regardless of the
+// server's own timezone. 'en-IN' controls FORMAT only — without an explicit
+// timeZone a UTC host renders every timestamp after 18:30 IST as the previous
+// day, which would date offer letters and certificates wrongly.
+const IST = 'Asia/Kolkata';
+
 /**
  * Document generation for the four allowed documents. PDFs are written to the
  * server filesystem (storage/documents); MongoDB stores ONLY a reference +
@@ -90,14 +96,18 @@ async function storeRef(appId: string, type: DocumentType, ref: DocumentRef) {
 function fmtDate(iso?: string): string {
   if (!iso) return '—';
   const d = new Date(iso);
-  return isNaN(d.getTime()) ? String(iso) : d.toLocaleDateString('en-IN', { day: '2-digit', month: 'long', year: 'numeric' });
+  return isNaN(d.getTime())
+    ? String(iso)
+    : d.toLocaleDateString('en-IN', { day: '2-digit', month: 'long', year: 'numeric', timeZone: IST });
 }
 
 /** Short "14 Jul 2026" style date used on the candidate form header/signature. */
 function fmtShort(iso?: string): string {
   if (!iso) return '—';
   const d = new Date(iso);
-  return isNaN(d.getTime()) ? String(iso) : d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+  return isNaN(d.getTime())
+    ? String(iso)
+    : d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', timeZone: IST });
 }
 
 const dash = (v: unknown): string => (v === undefined || v === null || String(v).trim() === '' ? '—' : String(v).trim());
@@ -373,7 +383,7 @@ export async function renderApplicationForm(app: Record<string, unknown>): Promi
   const fy = 42;
   rule(fy + 16, line, 0.75);
   CT('Parul University Internship Portal — Confidential Document', 595.28 / 2, fy + 4, 7.5, font, gray);
-  CT(`Generated: ${new Date().toLocaleString('en-IN')}  |  ${code}`, 595.28 / 2, fy - 6, 7.5, font, gray);
+  CT(`Generated: ${new Date().toLocaleString('en-IN', { timeZone: IST })} IST  |  ${code}`, 595.28 / 2, fy - 6, 7.5, font, gray);
 
   // keep the letterhead accent visible even without a logo
   page.drawRectangle({ x: 0, y: 837, width: 595.28, height: 4.89, color: ink });
@@ -551,7 +561,7 @@ export async function renderOfferLetter(app: Record<string, unknown>): Promise<U
   // --- Footer ---------------------------------------------------------------
   page.drawRectangle({ x: 0, y: 0, width: W, height: 26, color: navy });
   CT('This is a system-generated offer letter from the Parul University Internship Portal.', W / 2, 15, 7, font, rgb(0.82, 0.85, 0.94));
-  CT(`Generated: ${new Date().toLocaleString('en-IN')}  •  ${refNo}`, W / 2, 6, 6.5, font, rgb(0.66, 0.7, 0.84));
+  CT(`Generated: ${new Date().toLocaleString('en-IN', { timeZone: IST })} IST  •  ${refNo}`, W / 2, 6, 6.5, font, rgb(0.66, 0.7, 0.84));
 
   return pdf.save();
 }

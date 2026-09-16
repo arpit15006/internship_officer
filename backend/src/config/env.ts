@@ -22,6 +22,13 @@ export const env = {
     .split(',')
     .map((s) => s.trim())
     .filter(Boolean),
+  /**
+   * Canonical Student Portal URL used as the CTA link in STUDENT-facing emails
+   * (e.g. the "new opportunity" broadcast). This is NOT frontendOrigin — that
+   * is the officer portal, which rejects student credentials.
+   */
+  studentPortalUrl: (process.env.STUDENT_PORTAL_URL ??
+    (process.env.STUDENT_ORIGIN ?? 'http://localhost:5173').split(',')[0]).trim(),
 
   jwt: {
     // REQUIRED — the server must never run with default authentication secrets
@@ -64,10 +71,6 @@ export const env = {
       'Internship Management System <no-reply@icmp.local>',
     // Authority/coordinator address that shortlisted applications are forwarded to.
     coordinator: process.env.COORDINATOR_EMAIL ?? 'coordinator@icmp.local',
-    // Broadcast address that "new advertisement" emails are sent to. For now a
-    // single inbox; replace with the college's universal (fan-out) address via
-    // ADVERTISEMENT_BROADCAST_EMAIL in .env — no code change needed.
-    adBroadcast: process.env.ADVERTISEMENT_BROADCAST_EMAIL ?? 'arpit6814@gmail.com',
     // SMTP connection-pool throughput. Defaults suit a real SMTP relay; raise
     // via .env for the university SMTP (e.g. EMAIL_RATE_LIMIT=60), or lower for
     // Gmail if it throttles. No code change needed to retune.

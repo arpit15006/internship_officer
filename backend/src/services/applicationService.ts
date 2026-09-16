@@ -17,7 +17,7 @@ import { sanitizeText } from '../utils/sanitize';
 import { AppError, NotFoundError } from '../utils/errors';
 import { recordAudit } from './auditService';
 import { notify } from './notificationService';
-import { autoNotifyStudent, forwardToCoordinator } from './emailService';
+import { autoNotifyStudent } from './emailService';
 import { sendTemplateEmail } from '../email/mailer';
 import { renderOfferLetter } from './documentService';
 import { logger } from '../config/logger';
@@ -533,7 +533,9 @@ export async function terminateApplication(
     });
   }
 
-  // Emails — student + the department coordinator (both always informed).
+  // Emails — student, the TEC inbox, and the department coordinator. The spec
+  // requires all three parties to be told regardless of who initiated, and a
+  // termination alert is one of the few mails the TEC inbox still receives.
   void sendTemplateEmail({
     to: updated.email,
     toName: updated.studentName,
@@ -542,6 +544,20 @@ export async function terminateApplication(
     actor,
     data: {
       name: updated.studentName,
+      role: updated.advertisementTitle,
+      department: dept ?? updated.department,
+      terminatedBy: 'Internship Cell (TEC)',
+      reason,
+    },
+  });
+  void sendTemplateEmail({
+    to: env.email.coordinator,
+    toName: 'Internship Cell',
+    template: 'terminated',
+    applicationId: id,
+    actor,
+    data: {
+      name: 'Internship Cell',
       role: updated.advertisementTitle,
       department: dept ?? updated.department,
       terminatedBy: 'Internship Cell (TEC)',
@@ -717,7 +733,6 @@ export async function bulkShortlist(
     venue: 'Internship Cell Office',
     remarks: options.note || 'Bulk scheduled interview.',
     notifyStudent: true,
-    forwardToCoordinator: true,
   };
   
   for (const id of ids) {

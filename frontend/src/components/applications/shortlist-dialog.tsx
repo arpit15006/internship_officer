@@ -53,7 +53,6 @@ export function ShortlistDialog({
       venue: "",
       remarks: "",
       notifyStudent: true,
-      forwardToCoordinator: true,
     },
     values: ad ? {
       interviewDate: ad.interviewDate || "",
@@ -61,7 +60,6 @@ export function ShortlistDialog({
       venue: ad.venue || "",
       remarks: "",
       notifyStudent: true,
-      forwardToCoordinator: true,
     } : undefined,
   });
 
@@ -159,22 +157,6 @@ export function ShortlistDialog({
               />
               <Label htmlFor="notifyStudent" className="text-xs font-normal">
                 Email candidate interview call letter
-              </Label>
-            </div>
-            <div className="flex items-center gap-2">
-              <Controller
-                name="forwardToCoordinator"
-                control={control}
-                render={({ field }) => (
-                  <Checkbox
-                    id="forwardToCoordinator"
-                    checked={field.value}
-                    onCheckedChange={field.onChange}
-                  />
-                )}
-              />
-              <Label htmlFor="forwardToCoordinator" className="text-xs font-normal">
-                Forward candidate details to coordinator authority
               </Label>
             </div>
           </div>
