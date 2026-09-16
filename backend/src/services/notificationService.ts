@@ -26,7 +26,11 @@ export async function notify(params: NotifyParams): Promise<void> {
       link: params.link ?? null,
       read: false,
       createdAt: nowIso(),
-    };
+      // Marks this row as addressed to the Internship Cell. The notifications
+      // collection is SHARED with three other portals, so a row needs to say
+      // who it is for — see repositories/mongo/notificationRepo.ts.
+      audience: 'internship_cell',
+    } as Notification;
     await repos.notifications.add(entry);
   } catch (err) {
     logger.error('notify failed', { err });

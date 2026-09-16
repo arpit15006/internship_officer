@@ -45,7 +45,11 @@ export async function createStudentApplication(
   input: CreateInput,
   actor: ActorContext,
 ) {
-  const advertisementId = input.advertisementId || input.internshipId;
+  // Coerce before it reaches a query predicate. This route carries no schema
+  // validation, and an object here is evaluated as a Mongo operator — which
+  // turned the three distinct error responses into an oracle for enumerating
+  // Draft and soft-deleted advertisements.
+  const advertisementId = String(input.advertisementId || input.internshipId || '');
   if (!advertisementId) throw new ValidationError('advertisementId is required');
 
   const ad = (await AdvertisementModel.findOne({ id: advertisementId }).lean()) as Record<
