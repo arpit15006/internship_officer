@@ -29,6 +29,15 @@ export async function login(
   if (!valid) {
     throw new UnauthorizedError('Invalid email or password');
   }
+  // Only officers may hold a session here. The users collection is shared with
+  // three other portals, so without this a valid admin/coordinator/student
+  // credential minted a TEC cookie — inert (every route needs internship_cell),
+  // but it should not authenticate at all. The three sibling portals all filter
+  // role at login; this brings TEC in line. Same generic message, so it is not
+  // an account-role oracle.
+  if (user.role !== 'internship_cell') {
+    throw new UnauthorizedError('Invalid email or password');
+  }
 
   const tokens: AuthTokens = {
     accessToken: signAccessToken(user),
