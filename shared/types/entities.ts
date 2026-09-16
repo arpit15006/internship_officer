@@ -65,6 +65,16 @@ export interface Advertisement extends BaseEntity {
   /** "Send email notification" toggle chosen at posting time. */
   sendEmail?: boolean;
   vacancy: number;
+  /**
+   * Minimum CGPA an applicant must declare. Enforced at apply time on both the
+   * Student Portal form and the TEC endpoint. Absent/null = no CGPA bar.
+   *
+   * Note this is checked against the CGPA the student SELF-REPORTS: it stops an
+   * honest applicant who does not qualify, it does not stop one who misstates
+   * the number. Real enforcement needs an authoritative academic record, which
+   * the system does not have.
+   */
+  minCGPA?: number | null;
   stipend: string;
   duration: string;
   requiredSkills: string[];

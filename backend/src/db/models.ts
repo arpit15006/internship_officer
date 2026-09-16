@@ -109,6 +109,8 @@ const advertisementSchema = new Schema(
     },
     sendEmail: { type: Boolean, default: true },
     vacancy: { type: Number, required: true },
+    // Minimum CGPA an applicant must declare; null = no bar.
+    minCGPA: { type: Number, default: null },
     stipend: { type: String, default: '' },
     duration: { type: String, default: '' },
     requiredSkills: { type: [String], default: [] },

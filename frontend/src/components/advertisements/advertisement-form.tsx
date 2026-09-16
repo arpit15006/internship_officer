@@ -80,6 +80,7 @@ export function AdvertisementForm({
     sendEmail: initial?.sendEmail ?? true,
     title: initial?.title ?? "",
     vacancy: initial?.vacancy ?? 1,
+    minCGPA: initial?.minCGPA ?? null,
     stipend: initial?.stipend ?? "",
     duration: initial?.duration ?? "",
     requiredSkills: initial?.requiredSkills ?? [],
@@ -264,6 +265,24 @@ export function AdvertisementForm({
             <Label htmlFor="vacancy">Vacancy *</Label>
             <Input id="vacancy" type="number" min={1} aria-invalid={!!errors.vacancy} {...register("vacancy")} />
             <FieldError msg={errors.vacancy?.message} />
+          </div>
+
+          <div className="space-y-2">
+            <Label htmlFor="minCGPA">Minimum CGPA</Label>
+            <Input
+              id="minCGPA"
+              type="number"
+              step="0.01"
+              min={0}
+              max={10}
+              placeholder="Leave blank for no CGPA bar"
+              aria-invalid={!!errors.minCGPA}
+              {...register("minCGPA", { setValueAs: (v) => (v === "" || v === null ? null : Number(v)) })}
+            />
+            <FieldError msg={errors.minCGPA?.message} />
+            <p className="text-xs text-muted-foreground">
+              Applicants below this cannot submit. Checked against the CGPA the student declares.
+            </p>
           </div>
 
           <div className="space-y-1.5">

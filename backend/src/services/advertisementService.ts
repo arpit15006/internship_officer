@@ -189,6 +189,7 @@ export async function createAdvertisement(
     targeting: clean.targeting,
     sendEmail: clean.sendEmail ?? true,
     vacancy: clean.vacancy,
+    minCGPA: clean.minCGPA ?? null,
     stipend: clean.stipend ?? '',
     duration: clean.duration ?? '',
     requiredSkills: clean.requiredSkills ?? [],

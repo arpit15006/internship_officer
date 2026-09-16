@@ -45,6 +45,13 @@ export const createAdvertisementSchema = z.object({
     .int('Vacancy must be a whole number')
     .min(1, 'Vacancy must be greater than 0')
     .max(10000),
+  // Minimum CGPA an applicant must declare. Optional — omitted means no bar.
+  minCGPA: z.coerce
+    .number({ invalid_type_error: 'Minimum CGPA must be a number' })
+    .min(0, 'Minimum CGPA cannot be negative')
+    .max(10, 'Minimum CGPA cannot exceed 10')
+    .nullable()
+    .optional(),
   stipend: noHtmlString(60).optional().default(''),
   duration: noHtmlString(60).optional().default(''),
   requiredSkills: z
@@ -77,7 +84,14 @@ export const updateAdvertisementSchema = z
     sendEmail: z.boolean().optional(),
     title: requiredText('Internship Title', 3, 150).optional(),
     vacancy: z.coerce.number().int().min(1).max(10000).optional(),
-    stipend: noHtmlString(60).optional(),
+    // Minimum CGPA an applicant must declare. Optional — omitted means no bar.
+  minCGPA: z.coerce
+    .number({ invalid_type_error: 'Minimum CGPA must be a number' })
+    .min(0, 'Minimum CGPA cannot be negative')
+    .max(10, 'Minimum CGPA cannot exceed 10')
+    .nullable()
+    .optional(),
+  stipend: noHtmlString(60).optional(),
     duration: noHtmlString(60).optional(),
     requiredSkills: z.array(noHtmlString(60)).max(40).optional(),
     description: longText(10000).optional(),

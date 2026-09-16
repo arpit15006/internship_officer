@@ -61,6 +61,26 @@ export async function createStudentApplication(
 
   const { user, student } = await resolveApplicant(sub);
   const enrollmentNumber = (student?.enrollmentNumber as string) || '';
+
+  // CGPA bar. The client blocks this too, but a client check is bypassable, so
+  // the rule has to hold here as well.
+  //
+  // Both sides of the comparison are SELF-REPORTED — the form value and the
+  // profile value are equally student-editable — so this stops an honest
+  // applicant who does not qualify, not one who misstates the number. Real
+  // enforcement needs an authoritative academic record the system does not have.
+  const minCGPA = typeof ad.minCGPA === 'number' ? ad.minCGPA : null;
+  if (minCGPA !== null) {
+    const fd = (input.formData ?? {}) as Record<string, unknown>;
+    const declared = Number(fd.cgpa ?? student?.cgpa ?? 0);
+    if (!Number.isFinite(declared) || declared < minCGPA) {
+      throw new ConflictError(
+        `This internship requires a minimum CGPA of ${minCGPA}. Your application states ${
+          Number.isFinite(declared) ? declared : 'no CGPA'
+        }.`,
+      );
+    }
+  }
   const keys = [sub, student?.id, student?.studentId, enrollmentNumber].filter(Boolean) as string[];
 
   const dupOr: Record<string, unknown>[] = [
