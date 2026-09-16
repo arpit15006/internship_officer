@@ -292,6 +292,10 @@ const auditSchema = new Schema(
     action: { type: String, enum: AUDIT_ACTIONS, required: true },
     userId: { type: String, required: true },
     userName: { type: String, required: true },
+    // Acting role. The Admin portal shows this column for every audit row in
+    // the shared collection, and a row without it renders as a blank. The
+    // schema is strict, so it must be declared or the write is dropped.
+    role: { type: String, default: '' },
     entity: { type: String, required: true, index: true },
     entityId: { type: String, required: true, index: true },
     previousValue: { type: Schema.Types.Mixed, default: null },

@@ -301,6 +301,8 @@ export interface AuditLog {
   action: AuditAction;
   userId: string;
   userName: string;
+  /** Acting role. The Admin portal renders this column for the shared log. */
+  role?: string;
   entity: string; // 'advertisement' | 'application' | 'email' | 'auth'
   entityId: string;
   previousValue: unknown;

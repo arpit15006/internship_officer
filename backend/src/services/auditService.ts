@@ -24,6 +24,8 @@ export async function recordAudit(params: RecordParams): Promise<void> {
     action: params.action,
     userId: params.actor.userId,
     userName: params.actor.userName,
+    // Recorded so the shared audit log can show who acted, not just their name.
+    role: params.actor.role ?? 'internship_cell',
     entity: params.entity,
     entityId: params.entityId,
     previousValue: params.previousValue ?? null,
