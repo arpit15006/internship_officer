@@ -1,7 +1,8 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
-import { Bell, CheckCheck } from "lucide-react";
+import { Bell, CheckCheck, ChevronLeft, ChevronRight } from "lucide-react";
 import {
   Popover,
   PopoverContent,
@@ -17,12 +18,17 @@ import {
 } from "@/lib/queries/misc";
 
 export function NotificationBell() {
-  const { data } = useNotifications();
+  const [page, setPage] = useState(1);
+  const { data } = useNotifications(page);
   const markRead = useMarkNotificationRead();
   const markAll = useMarkAllNotificationsRead();
 
   const unread = data?.unreadCount ?? 0;
   const items = data?.items ?? [];
+  const totalPages = data?.totalPages ?? 1;
+  // Clamped, so clearing the last page never leaves the view stranded past the
+  // end of the list.
+  const safePage = Math.min(page, totalPages);
 
   return (
     <Popover>
@@ -47,7 +53,7 @@ export function NotificationBell() {
           <p className="text-sm font-semibold">Notifications</p>
           {unread > 0 ? (
             <button
-              onClick={() => markAll.mutate()}
+              onClick={() => { markAll.mutate(); setPage(1); }}
               className="flex cursor-pointer items-center gap-1 text-xs text-primary hover:underline"
             >
               <CheckCheck className="h-3.5 w-3.5" /> Mark all read
@@ -96,6 +102,31 @@ export function NotificationBell() {
             </ul>
           )}
         </div>
+        {totalPages > 1 ? (
+          <div className="flex items-center justify-between border-t border-border bg-popover px-3 py-2">
+            <Button
+              variant="ghost"
+              size="sm"
+              className="h-7 cursor-pointer px-2"
+              disabled={safePage <= 1}
+              onClick={() => setPage((p) => Math.max(1, p - 1))}
+            >
+              <ChevronLeft className="h-3.5 w-3.5" /> Prev
+            </Button>
+            <span className="text-[11px] text-muted-foreground">
+              Page {safePage} of {totalPages}
+            </span>
+            <Button
+              variant="ghost"
+              size="sm"
+              className="h-7 cursor-pointer px-2"
+              disabled={safePage >= totalPages}
+              onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+            >
+              Next <ChevronRight className="h-3.5 w-3.5" />
+            </Button>
+          </div>
+        ) : null}
       </PopoverContent>
     </Popover>
   );

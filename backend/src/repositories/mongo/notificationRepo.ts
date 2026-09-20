@@ -25,6 +25,23 @@ function isForOfficer(n: Record<string, unknown>): boolean {
   return !addressedToStudent && !addressedToDepartment;
 }
 
+/**
+ * The same rule as `isForOfficer`, expressed as a Mongo filter so writes can be
+ * scoped exactly the way the reads are.
+ */
+const OFFICER_SCOPE = {
+  $or: [
+    { audience: 'internship_cell' },
+    {
+      audience: { $exists: false },
+      recipientId: { $in: [null, ''] },
+      userId: { $in: [null, ''] },
+      studentId: { $in: [null, ''] },
+      assignedDepartment: { $in: [null, ''] },
+    },
+  ],
+};
+
 export const mongoNotificationRepo: NotificationRepository = {
   async add(entry) {
     await NotificationModel.create(entry);
@@ -56,8 +73,11 @@ export const mongoNotificationRepo: NotificationRepository = {
   },
 
   async markRead(id) {
+    // Scoped like the list and like markAllRead: marking one by id must not
+    // reach a student's or a coordinator's notification in the shared
+    // collection, whatever id a request carries.
     const doc = await NotificationModel.findOneAndUpdate(
-      { id },
+      { id, ...OFFICER_SCOPE },
       { $set: { read: true } },
       { new: true },
     ).lean();
@@ -72,19 +92,7 @@ export const mongoNotificationRepo: NotificationRepository = {
     // reconciliation only checks whether a notification exists, not whether it
     // was read.
     const res = await NotificationModel.updateMany(
-      {
-        read: false,
-        $or: [
-          { audience: 'internship_cell' },
-          {
-            audience: { $exists: false },
-            recipientId: { $in: [null, ''] },
-            userId: { $in: [null, ''] },
-            studentId: { $in: [null, ''] },
-            assignedDepartment: { $in: [null, ''] },
-          },
-        ],
-      },
+      { read: false, ...OFFICER_SCOPE },
       { $set: { read: true } },
     );
     return res.modifiedCount ?? 0;

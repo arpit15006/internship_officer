@@ -56,11 +56,18 @@ export function useSendEmail() {
 // --- Notifications -----------------------------------------------------------
 type NotificationList = Paginated<Notification> & { unreadCount: number };
 
-export function useNotifications() {
+/**
+ * The bell is this portal's only notification surface, and it is an inbox:
+ * unread only, so "Mark all read" actually empties it.
+ */
+export function useNotifications(page = 1, limit = 8) {
   return useQuery({
-    queryKey: ["notifications"],
-    queryFn: () => api.get<NotificationList>("/notifications?limit=15"),
+    queryKey: ["notifications", { page, limit }],
+    queryFn: () =>
+      api.get<NotificationList>(`/notifications?page=${page}&limit=${limit}&unreadOnly=true`),
     refetchInterval: 30_000,
+    // Keeps the current page on screen while the next one loads.
+    placeholderData: (prev) => prev,
   });
 }
 
