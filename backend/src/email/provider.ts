@@ -1,3 +1,4 @@
+import mongoose from 'mongoose';
 import nodemailer, { type Transporter } from 'nodemailer';
 import { env } from '../config/env';
 import { logger } from '../config/logger';
@@ -38,21 +39,118 @@ export interface EmailProvider {
  * To switch to production email later, add a ResendProvider / SesProvider that
  * implements EmailProvider and select it here — nothing else changes.
  */
+interface ResolvedSmtp {
+  host: string; port: number; secure: boolean;
+  user: string; pass: string; from: string; source: string;
+}
+
+/**
+ * SMTP comes from Admin > System Settings, shared by all four portals.
+ *
+ * All four read the same database and the settings singleton lives in it. Admin
+ * is the only writer; everyone else reads. One place to change the mailbox,
+ * instead of four .env files on a server the university cannot log in to.
+ *
+ * The environment stays as a fallback — for an install whose settings row is
+ * blank, and for the seconds before Mongo is connected. Email must never be the
+ * reason a portal fails to start.
+ */
+const SETTINGS_TTL_MS = 60_000;
+let cachedSmtp: ResolvedSmtp | null = null;
+let cachedAt = 0;
+
+function smtpFromEnv(): ResolvedSmtp {
+  return {
+    host: env.email.host,
+    port: env.email.port || 587,
+    secure: env.email.secure,
+    user: env.email.user,
+    pass: env.email.pass,
+    from: env.email.from,
+    source: 'environment',
+  };
+}
+
+async function resolveSmtp(): Promise<ResolvedSmtp> {
+  // Re-read periodically so a change made in Admin reaches this portal without
+  // a restart. Between reads the pooled connection is reused as before.
+  if (cachedSmtp && Date.now() - cachedAt < SETTINGS_TTL_MS) return cachedSmtp;
+
+  let resolved = smtpFromEnv();
+  try {
+    if (mongoose.connection.readyState === 1 && mongoose.connection.db) {
+      const doc = await mongoose.connection.db
+        .collection('settings')
+        .findOne({ _key: 'singleton' });
+      const e = (doc as { email?: Record<string, unknown> } | null)?.email;
+      const host = typeof e?.smtpHost === 'string' ? e.smtpHost : '';
+      const user = typeof e?.smtpUsername === 'string' ? e.smtpUsername : '';
+      if (host && user) {
+        const port = typeof e?.smtpPort === 'number' && e.smtpPort > 0 ? e.smtpPort : 587;
+        resolved = {
+          host,
+          port,
+          // 465 is implicit TLS; anything else upgrades with STARTTLS.
+          secure: port === 465,
+          user,
+          // Blank stored password means "keep the one in the environment", so
+          // changing only the host does not require retyping it.
+          pass: (typeof e?.smtpPassword === 'string' && e.smtpPassword) || env.email.pass,
+          // Blank From keeps this portal's own name.
+          from: (typeof e?.fromAddress === 'string' && e.fromAddress) || env.email.from,
+          source: 'system settings',
+        };
+      }
+    }
+  } catch (err) {
+    logger.warn('Could not read email settings — using environment', { err });
+  }
+
+  cachedSmtp = resolved;
+  cachedAt = Date.now();
+  return resolved;
+}
+
+/** Same credentials? Avoids tearing down a healthy pool for nothing. */
+function sameSmtp(a: ResolvedSmtp | null, b: ResolvedSmtp): boolean {
+  if (!a) return false;
+  return (
+    a.host === b.host && a.port === b.port && a.secure === b.secure &&
+    a.user === b.user && a.pass === b.pass && a.from === b.from
+  );
+}
+
 class NodemailerProvider implements EmailProvider {
   private transporter: Transporter | null = null;
   private initializing: Promise<Transporter> | null = null;
+  private active: ResolvedSmtp | null = null;
 
   private async getTransporter(): Promise<Transporter> {
-    if (this.transporter) return this.transporter;
+    const smtp = await resolveSmtp();
+
+    // Rebuild only when the credentials actually changed — otherwise a healthy
+    // pooled connection would be discarded every time the cache expired.
+    if (this.transporter && sameSmtp(this.active, smtp)) return this.transporter;
+    if (this.transporter) {
+      logger.info('Email settings changed — rebuilding transport', { host: smtp.host, source: smtp.source });
+      try {
+        this.transporter.close();
+      } catch {
+        /* already gone */
+      }
+      this.transporter = null;
+      this.initializing = null;
+    }
     if (this.initializing) return this.initializing;
 
     this.initializing = (async () => {
-      if (env.email.host && env.email.user) {
+      this.active = smtp;
+      if (smtp.host && smtp.user) {
         this.transporter = nodemailer.createTransport({
-          host: env.email.host,
-          port: env.email.port || 587,
-          secure: env.email.secure,
-          auth: { user: env.email.user, pass: env.email.pass },
+          host: smtp.host,
+          port: smtp.port,
+          secure: smtp.secure,
+          auth: { user: smtp.user, pass: smtp.pass },
           // Pooling reuses SMTP/TLS connections instead of a fresh handshake per
           // email — the single biggest win for multi-recipient sends. The built
           // -in rate limiter keeps us within the SMTP provider's limits.
@@ -62,7 +160,7 @@ class NodemailerProvider implements EmailProvider {
           rateDelta: env.email.poolRateDelta,
           rateLimit: env.email.poolRateLimit,
         });
-        logger.info('Email transport: configured SMTP (pooled)', { host: env.email.host });
+        logger.info('Email transport: configured SMTP (pooled)', { host: smtp.host, source: smtp.source });
       } else {
         const testAccount = await nodemailer.createTestAccount();
         this.transporter = nodemailer.createTransport({
@@ -85,7 +183,7 @@ class NodemailerProvider implements EmailProvider {
     try {
       const transporter = await this.getTransporter();
       const info = await transporter.sendMail({
-        from: env.email.from,
+        from: this.active?.from ?? env.email.from,
         to: args.to,
         cc: args.cc,
         subject: args.subject,
