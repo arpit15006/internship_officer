@@ -25,6 +25,16 @@ export interface User extends BaseEntity {
   name: string;
   role: Role;
   passwordHash: string;
+  /**
+   * Account lifecycle, owned by the Admin portal — this one only reads it.
+   *
+   * The users collection is shared. Admin soft-deletes and suspends accounts,
+   * and login here has to honour that: an officer removed there must not still
+   * be able to sign in here. Optional because rows created before these fields
+   * existed do not carry them, and their absence means "active".
+   */
+  isDeleted?: boolean;
+  status?: string;
 }
 
 /** User shape returned to the client (never includes the hash). */

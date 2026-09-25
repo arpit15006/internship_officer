@@ -22,7 +22,15 @@ export async function login(
 ): Promise<{ user: SafeUser; tokens: AuthTokens }> {
   const user = await repos.users.findByEmail(input.email);
   // Constant-ish failure path — same generic message whether the email exists or not.
-  if (!user) {
+  //
+  // isDeleted and status are checked here, not only role: this portal used to
+  // admit a deleted or suspended officer as long as the password still matched,
+  // while the other three portals all refused one. Removing an officer from
+  // Admin has to end their access everywhere.
+  if (!user || user.isDeleted) {
+    throw new UnauthorizedError('Invalid email or password');
+  }
+  if (user.status && user.status !== 'active') {
     throw new UnauthorizedError('Invalid email or password');
   }
   const valid = await verifyPassword(input.password, user.passwordHash);

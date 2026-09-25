@@ -9,7 +9,12 @@ export const mongoUserRepo: UserRepository = {
   async findByEmail(email) {
     const list = await aggregateCollection('users');
     const rx = exactRegex(email);
-    const doc = list.find((u) => rx.test(u.email));
+    // A deleted account keeps its row, so deleting a user and creating another
+    // with the same address leaves two. Prefer the live one — otherwise which
+    // is returned is arbitrary, and the deleted row would refuse the
+    // replacement account at login.
+    const matches = list.filter((u) => rx.test(u.email));
+    const doc = matches.find((u) => (u as { isDeleted?: boolean }).isDeleted !== true) ?? matches[0];
     return doc ? clean<User>(doc) : null;
   },
 
