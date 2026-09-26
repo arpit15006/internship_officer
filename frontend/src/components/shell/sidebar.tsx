@@ -11,16 +11,18 @@ export function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
 
   return (
     <div className="flex h-full flex-col">
-      <div className="flex h-16 items-center gap-3 border-b border-border px-5">
+      {/* The lockup is 5:1 and fills the header on its own; the portal name sits
+          just below so the header keeps the navbar's h-16 line. */}
+      <div className="flex h-16 items-center border-b border-border px-5">
         <img
-          src="/Parul University.svg"
-          alt="Parul University Logo"
-          className="h-10 w-auto object-contain shrink-0"
+          src="/parul-university-logo.svg"
+          alt="Parul University — NAAC A++"
+          className="h-8 w-auto shrink-0"
         />
-        <div className="leading-tight">
-          <p className="text-sm font-semibold text-foreground">Internship Cell</p>
-          <p className="text-xs text-muted-foreground">Management Portal</p>
-        </div>
+      </div>
+      <div className="px-5 pb-1 pt-4 leading-tight">
+        <p className="text-sm font-semibold text-foreground">Internship Cell</p>
+        <p className="text-xs text-muted-foreground">Management Portal</p>
       </div>
 
       <nav className="flex-1 space-y-1 p-3" aria-label="Primary">

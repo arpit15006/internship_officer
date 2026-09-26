@@ -112,12 +112,18 @@ function fmtShort(iso?: string): string {
 
 const dash = (v: unknown): string => (v === undefined || v === null || String(v).trim() === '' ? '—' : String(v).trim());
 
-/** Try a few likely locations for the letterhead logo; return null if none. */
-async function loadLogo(): Promise<Buffer | null> {
+/**
+ * The Parul University | NAAC A++ lockup, rasterised at 4x (1432x280) from
+ * the master SVG. `white` is the reversed version for the offer letter's navy
+ * band. Tries a few likely locations; null if none, and the caller falls back
+ * to a text header.
+ */
+async function loadLogo(variant: 'color' | 'white' = 'color'): Promise<Buffer | null> {
+  const file = variant === 'white' ? 'parul-university-logo-white.png' : 'parul-university-logo.png';
   const candidates = [
-    path.resolve(process.cwd(), 'src', 'assets', 'pu-logo.png'),
-    path.resolve(process.cwd(), 'assets', 'pu-logo.png'),
-    path.resolve(__dirname, '..', 'assets', 'pu-logo.png'),
+    path.resolve(process.cwd(), 'src', 'assets', file),
+    path.resolve(process.cwd(), 'assets', file),
+    path.resolve(__dirname, '..', 'assets', file),
   ];
   for (const p of candidates) {
     try {
@@ -234,22 +240,25 @@ export async function renderApplicationForm(app: Record<string, unknown>): Promi
   let y = 800;
 
   // --- header band ----------------------------------------------------------
+  // The lockup is 5:1, so it takes the top-left on its own and the form title
+  // goes beneath it. Beside it, the title would push the right-hand
+  // Position / Dept line off the page.
   const logoBytes = await loadLogo();
-  let textX = M;
+  let logoDrawn = false;
   if (logoBytes) {
     try {
       const img = await pdf.embedPng(logoBytes);
-      const h = 34;
+      const h = 27;
       const w = (img.width / img.height) * h;
-      page.drawImage(img, { x: M, y: y - h + 2, width: w, height: h });
-      textX = M + w + 12;
+      page.drawImage(img, { x: M, y: y - h + 8, width: w, height: h });
+      logoDrawn = true;
     } catch {
       /* fall back to text-only header */
     }
   }
-  T('Internship Cell', textX, y - 4, 14, bold, dark);
-  T('Candidate Information Form', textX, y - 18, 9.5, font, gray);
-  T('Waghodia Road, Vadodara, Gujarat — 391760', textX, y - 30, 8, font, gray);
+  if (!logoDrawn) T('PARUL UNIVERSITY', M, y - 4, 16, bold, dark);
+  T('Internship Cell', M, y - 36, 12, bold, dark);
+  T('Candidate Information Form  ·  Waghodia Road, Vadodara, Gujarat — 391760', M + bold.widthOfTextAtSize('Internship Cell', 12) + 8, y - 36, 8.5, font, gray);
 
   const code = dash(app.applicationId || app.id);
   const status = dash(app.status || 'Applied');
@@ -258,9 +267,15 @@ export async function renderApplicationForm(app: Record<string, unknown>): Promi
   // profile/registration department (which may be a placeholder like a cell).
   const dept = dash((fd.departmentName as string) || app.department);
   RT(code, RIGHT, y - 4, 13, bold, dark);
-  RT(`Applied: ${fmtShort(app.appliedDate as string)}  |  Status: ${status}`, RIGHT, y - 18, 8.5, font, gray);
-  RT(`Position: ${pos}  |  Dept: ${dept}`, RIGHT, y - 30, 8.5, font, gray);
-  y -= 46;
+  RT(`Applied: ${fmtShort(app.appliedDate as string)}  |  Status: ${status}`, RIGHT, y - 13, 8.5, font, gray);
+  // Shrink a long post / department name rather than let it run into the
+  // lockup on the same band.
+  const posLine = `Position: ${pos}  |  Dept: ${dept}`;
+  const posMax = RIGHT - (M + 150);
+  let posSize = 8.5;
+  while (posSize > 6 && font.widthOfTextAtSize(posLine, posSize) > posMax) posSize -= 0.25;
+  RT(posLine, RIGHT, y - 22, posSize, font, gray);
+  y -= 50;
   rule(y, rgb(0.75, 0.75, 0.75), 1);
   y -= 20;
 
@@ -449,28 +464,24 @@ export async function renderOfferLetter(app: Record<string, unknown>): Promise<U
   const bandH = 96;
   page.drawRectangle({ x: 0, y: H - bandH, width: W, height: bandH, color: navy });
   page.drawRectangle({ x: 0, y: H - bandH - 3, width: W, height: 3, color: gold });
-  // Crest — the standalone Parul badge sits directly on the navy band (no disc).
-  const cx = M + 26, cy = H - bandH / 2;
+  // Reversed (white) lockup on the left of the navy band; the cell's name and
+  // address are set right so the two do not compete. The lockup already says
+  // "Parul University", so the band no longer repeats it in type.
+  const cy = H - bandH / 2;
   let logoDrawn = false;
-  const badgePaths = [
-    path.resolve(__dirname, '..', 'assets', 'pu-badge.png'),
-    path.resolve(process.cwd(), 'src', 'assets', 'pu-badge.png'),
-    path.resolve(process.cwd(), 'assets', 'pu-badge.png'),
-  ];
-  for (const bp of badgePaths) {
+  const logoBytes = await loadLogo('white');
+  if (logoBytes) {
     try {
-      const img = await pdf.embedPng(await fs.readFile(bp));
-      const s = 58;
-      page.drawImage(img, { x: M, y: cy - s / 2, width: s, height: s });
+      const img = await pdf.embedPng(logoBytes);
+      const h = 34;
+      const w = (img.width / img.height) * h;
+      page.drawImage(img, { x: M, y: cy - h / 2, width: w, height: h });
       logoDrawn = true;
-      break;
-    } catch { /* try next path */ }
+    } catch { /* fall back to type */ }
   }
-  if (!logoDrawn) CT('PU', cx, cy - 7, 20, bold, white);
-  const tx = M + 74;
-  T('PARUL UNIVERSITY', tx, cy + 12, 19, bold, white);
-  T('Training & Placement (Internship) Cell', tx, cy - 4, 10.5, font, rgb(0.82, 0.85, 0.94));
-  T('Waghodia Road, Vadodara, Gujarat — 391760', tx, cy - 18, 8, font, rgb(0.72, 0.76, 0.88));
+  if (!logoDrawn) T('PARUL UNIVERSITY', M, cy - 6, 19, bold, white);
+  RT('Training & Placement (Internship) Cell', RIGHT, cy + 3, 10.5, font, rgb(0.82, 0.85, 0.94));
+  RT('Waghodia Road, Vadodara, Gujarat — 391760', RIGHT, cy - 11, 8, font, rgb(0.72, 0.76, 0.88));
 
   let y = H - bandH - 30;
 

@@ -62,9 +62,9 @@ export default function LoginPage() {
       <aside className="relative hidden flex-col justify-center border-r border-border bg-muted/40 px-12 py-12 lg:flex xl:px-16">
         <div className="max-w-lg lg:-translate-y-24">
           <img
-            src="/Parul University.svg"
-            alt="Parul University"
-            className="-mb-8 -ml-4 h-40 w-auto object-contain xl:h-44"
+            src="/parul-university-logo.svg"
+            alt="Parul University — NAAC A++"
+            className="mb-10 h-14 w-auto xl:h-16"
           />
           <p className="text-xs font-semibold uppercase tracking-[0.12em] text-muted-foreground">
             Internship Management System
@@ -102,7 +102,7 @@ export default function LoginPage() {
         <div className="mx-auto w-full max-w-sm">
           {/* Compact logo — mobile only (panel is hidden < lg) */}
           <div className="mb-8 flex items-center gap-3 lg:hidden">
-            <img src="/Parul University.svg" alt="Parul University" className="h-9 w-auto object-contain" />
+            <img src="/parul-university-logo.svg" alt="Parul University — NAAC A++" className="h-9 w-auto" />
           </div>
 
           <div className="mb-7">
