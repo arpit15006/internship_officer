@@ -17,7 +17,7 @@ export function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
         <img
           src="/parul-university-logo.svg"
           alt="Parul University — NAAC A++"
-          className="h-8 w-auto shrink-0"
+          className="h-9 w-auto max-w-full shrink-0"
         />
       </div>
       <div className="px-5 pb-1 pt-4 leading-tight">
