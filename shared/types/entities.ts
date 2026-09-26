@@ -35,6 +35,14 @@ export interface User extends BaseEntity {
    */
   isDeleted?: boolean;
   status?: string;
+  /**
+   * Last successful sign-in, ISO-8601. Admin renders it in User Management.
+   *
+   * Every portal stamps it on its own login — this is the one field an officer
+   * session writes into a row Admin owns, and it only ever touches the caller's
+   * own document. Without it Admin showed "Never" for every officer forever.
+   */
+  lastLoginAt?: string | null;
 }
 
 /** User shape returned to the client (never includes the hash). */

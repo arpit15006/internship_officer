@@ -32,4 +32,12 @@ export const mongoUserRepo: UserRepository = {
     ).lean();
     return doc ? clean<User>(doc) : null;
   },
+
+  // Stamp the sign-in. Deliberately narrow: one field, on the caller's own row,
+  // in a collection the Admin portal owns — the same self-scoped exception the
+  // password change already makes. `updatedAt` is left alone on purpose, since
+  // signing in is not an edit to the account and Admin sorts on it.
+  async recordLogin(id) {
+    await UserModel.updateOne({ id }, { $set: { lastLoginAt: nowIso() } });
+  },
 };

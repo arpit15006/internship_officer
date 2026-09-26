@@ -24,4 +24,13 @@ export const jsonUserRepo: UserRepository = {
       return { data: users, result: users[idx] };
     });
   },
+
+  async recordLogin(id) {
+    await mutateCollection<User, void>(COLLECTION, (users) => {
+      const idx = users.findIndex((u) => u.id === id);
+      if (idx === -1) return { data: users, result: undefined };
+      users[idx] = { ...users[idx], lastLoginAt: nowIso() };
+      return { data: users, result: undefined };
+    });
+  },
 };

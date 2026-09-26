@@ -22,6 +22,7 @@ export interface UserRepository {
   findByEmail(email: string): Promise<User | null>;
   findById(id: string): Promise<User | null>;
   updatePassword(id: string, passwordHash: string): Promise<User | null>;
+  recordLogin(id: string): Promise<void>;
 }
 
 export interface AdvertisementRepository {

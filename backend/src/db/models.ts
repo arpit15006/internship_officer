@@ -77,6 +77,10 @@ const userSchema = new Schema(
     name: { type: String, required: true },
     role: { type: String, required: true },
     passwordHash: { type: String, required: true },
+    // Declared only so the login stamp survives: this schema is strict, and a
+    // strict schema drops undeclared paths from an update without erroring.
+    // No default — Admin owns the row and writes the initial null itself.
+    lastLoginAt: { type: String },
     createdAt: { type: String, required: true },
     updatedAt: { type: String, required: true },
   },

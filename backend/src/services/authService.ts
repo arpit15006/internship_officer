@@ -52,6 +52,10 @@ export async function login(
     refreshToken: signRefreshToken(user),
   };
 
+  // Admin's User Management reads this column. Nothing here used to write it,
+  // so every officer read "Never" no matter how often they signed in.
+  await repos.users.recordLogin(user.id);
+
   await recordAudit({
     actor: { userId: user.id, userName: user.name, ip },
     action: 'AUTH_LOGIN',
