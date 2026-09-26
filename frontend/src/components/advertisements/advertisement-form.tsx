@@ -41,7 +41,6 @@ import {
 } from "@/components/ui/select";
 import { ApiError } from "@/lib/api";
 import { useDepartments } from "@/lib/queries/misc";
-import { AudienceTargeting } from "@/components/advertisements/audience-targeting";
 
 const DRAFT_KEY = "icmp:ad-draft";
 
@@ -76,8 +75,6 @@ export function AdvertisementForm({
         : initial?.department
           ? [initial.department]
           : [],
-    targeting: initial?.targeting ?? { allInstitutes: false, institutes: [] },
-    sendEmail: initial?.sendEmail ?? true,
     title: initial?.title ?? "",
     vacancy: initial?.vacancy ?? 1,
     minCGPA: initial?.minCGPA ?? null,
@@ -399,50 +396,6 @@ export function AdvertisementForm({
             </Select>
           </div>
         </div>
-      </Card>
-
-      {/* Email notification — audience targeting + send toggle. Visibility in the
-          Student Portal is NOT affected (every student sees every ad). */}
-      <Card className="space-y-4 p-6">
-        <div className="flex items-center justify-between">
-          <div>
-            <h3 className="text-sm font-semibold">Email Notification</h3>
-            <p className="text-xs text-muted-foreground">
-              One email per selected group (institute / department alias) when the ad is published.
-            </p>
-          </div>
-          <Controller
-            control={control}
-            name="sendEmail"
-            render={({ field }) => (
-              <label className="flex cursor-pointer items-center gap-2 text-sm font-medium">
-                <input
-                  type="checkbox"
-                  checked={field.value ?? true}
-                  onChange={(e) => field.onChange(e.target.checked)}
-                  className="h-4 w-4 cursor-pointer accent-primary"
-                />
-                Send email
-              </label>
-            )}
-          />
-        </div>
-        {watch("sendEmail") !== false ? (
-          <Controller
-            control={control}
-            name="targeting"
-            render={({ field }) => (
-              <AudienceTargeting
-                value={field.value as Parameters<typeof AudienceTargeting>[0]["value"]}
-                onChange={field.onChange}
-              />
-            )}
-          />
-        ) : (
-          <p className="rounded-md bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
-            Email off — the ad will only be published in the portal, no mail will be sent.
-          </p>
-        )}
       </Card>
 
       <div className="flex items-center justify-between">

@@ -14,7 +14,6 @@ import notificationRoutes from './notificationRoutes';
 import reportRoutes from './reportRoutes';
 import dashboardRoutes from './dashboardRoutes';
 import departmentRoutes from './departmentRoutes';
-import instituteRoutes from './instituteRoutes';
 import feedbackRoutes from './feedbackRoutes';
 
 const router = Router();
@@ -41,7 +40,6 @@ const protectedRouter = Router();
 protectedRouter.use(requireAuth, requireRole('internship_cell'));
 protectedRouter.use('/dashboard', dashboardRoutes);
 protectedRouter.use('/departments', departmentRoutes);
-protectedRouter.use('/institutes', instituteRoutes);
 protectedRouter.use('/advertisements', advertisementRoutes);
 protectedRouter.use('/applications', applicationRoutes);
 protectedRouter.use('/emails', emailRoutes);

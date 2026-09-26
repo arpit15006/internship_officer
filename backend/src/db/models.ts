@@ -99,19 +99,6 @@ const advertisementSchema = new Schema(
     // Administrative departments (of the 78) where the internship happens —
     // the post-interview routing radio picks ONE of these per student.
     placementDepartments: { type: [String], default: [] },
-    // Email-audience targeting (institutes / academic departments) + toggle.
-    targeting: {
-      type: {
-        _id: false,
-        allInstitutes: { type: Boolean, default: false },
-        institutes: {
-          type: [{ _id: false, code: String, allDepartments: Boolean, departments: [String] }],
-          default: [],
-        },
-      },
-      default: null,
-    },
-    sendEmail: { type: Boolean, default: true },
     vacancy: { type: Number, required: true },
     // Minimum CGPA an applicant must declare; null = no bar.
     minCGPA: { type: Number, default: null },

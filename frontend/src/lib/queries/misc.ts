@@ -100,16 +100,3 @@ export function useDepartments() {
     staleTime: 5 * 60_000,
   });
 }
-
-// --- Institutes (read-only, Admin-owned master data) --------------------------
-export interface InstituteOption {
-  code: string;
-  departments: string[];
-}
-export function useInstitutes() {
-  return useQuery({
-    queryKey: ["institutes"],
-    queryFn: () => api.get<InstituteOption[]>("/institutes"),
-    staleTime: 5 * 60_000,
-  });
-}

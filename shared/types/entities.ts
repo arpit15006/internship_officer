@@ -51,23 +51,6 @@ export type SafeUser = Omit<User, 'passwordHash'>;
 // ---------------------------------------------------------------------------
 // Advertisement
 // ---------------------------------------------------------------------------
-/**
- * Audience targeting for the advertisement email broadcast: which institutes /
- * academic departments (from the Admin-owned master data) should receive the
- * announcement mail. Portal visibility is NOT affected — every student sees
- * every ad; this only drives the group-alias email fan-out.
- */
-export interface AdTargeting {
-  /** "Parul University" master toggle — everyone. */
-  allInstitutes: boolean;
-  institutes: Array<{
-    code: string;
-    /** true → the institute's all-students alias; false → listed departments only. */
-    allDepartments: boolean;
-    departments: string[];
-  }>;
-}
-
 export interface Advertisement extends BaseEntity {
   title: string;
   /** Compat display snapshot — first placement department. */
@@ -78,10 +61,6 @@ export interface Advertisement extends BaseEntity {
    * ONE of these.
    */
   placementDepartments?: string[];
-  /** Email audience (institutes/academic depts). Absent → no targeting saved. */
-  targeting?: AdTargeting;
-  /** "Send email notification" toggle chosen at posting time. */
-  sendEmail?: boolean;
   vacancy: number;
   /**
    * Minimum CGPA an applicant must declare. Enforced at apply time on both the

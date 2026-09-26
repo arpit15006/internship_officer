@@ -271,25 +271,6 @@ export const LIFECYCLE_TEMPLATES: Record<string, Builder> = {
       p(`Open the Internship Cell portal to review and process this application.`),
   }),
 
-  new_advertisement: (d) => ({
-    subject: `New internship opportunity — ${d.role || 'Internship'}`,
-    body:
-      p(`A new internship opportunity has been published on the Internship Management System. Interested students can review the details below and apply through the Student Portal.`) +
-      infoTable([
-        ['Position', d.role],
-        ['Department', d.department],
-        ['Vacancies', d.vacancy],
-        ['Stipend', d.stipend],
-        ['Duration', d.duration],
-        ['Skills', d.requiredSkills],
-        ['Application Deadline', d.applicationDeadline],
-      ]) +
-      (d.description ? p(esc(d.description)) : '') +
-      button('View & Apply', d.loginUrl) +
-      p(`Please share this opportunity with all eligible students.`) +
-      signoff(),
-  }),
-
   interview_scheduled: (d) => ({
     subject: `Interview scheduled — ${d.role || 'Internship'}`,
     body:
