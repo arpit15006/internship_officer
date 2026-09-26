@@ -1,6 +1,6 @@
 # Internship Cell Management Portal (ICMP)
 
-The TEC (Technical Events Cell) Portal — **primary business owner of
+The Internship Cell (TEC) Portal — **primary business owner of
 the internship recruitment lifecycle** in the four-portal system (Student · Coordinator ·
 TEC · Admin), all sharing one MongoDB database (`parul_internship_system`).
 Security-first, fully auditable, with complete action history, defensive backend

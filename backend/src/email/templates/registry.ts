@@ -44,7 +44,7 @@ export interface RenderedEmail {
 }
 
 const BRAND = 'Internship Management System';
-const ORG = 'Parul University · Technical Events Cell';
+const ORG = 'Parul University · Internship Cell';
 const ACCENT = '#4f46e5';
 
 /** Branded HTML shell shared by every template. */
@@ -99,7 +99,7 @@ function greeting(data: TemplateData): string {
 }
 
 function signoff(): string {
-  return p(`Warm regards,<br/><strong>Technical Events Cell</strong><br/>Parul University`);
+  return p(`Warm regards,<br/><strong>Internship Cell</strong><br/>Parul University`);
 }
 
 /** Definition-list style table of key/value rows; blank values are skipped. */
@@ -237,7 +237,7 @@ export const LIFECYCLE_TEMPLATES: Record<string, Builder> = {
         ['Email', d.email],
         ['Temporary Password', d.tempPassword],
       ]) +
-      callout(`If you did not expect this change, contact the Technical Events Cell right away.`, 'warn') +
+      callout(`If you did not expect this change, contact the Internship Cell right away.`, 'warn') +
       button('Sign In', d.loginUrl || d.resetUrl) +
       signoff(),
   }),

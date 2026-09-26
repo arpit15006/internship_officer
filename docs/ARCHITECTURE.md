@@ -1,6 +1,6 @@
 # TEC Cell Portal — Architecture & Overview
 
-The TEC (Technical Events Cell) Portal is one of **four
+The Internship Cell (TEC) Portal is one of **four
 independent applications** (Student, Coordinator, TEC Cell, Admin) sharing **one
 MongoDB database** (`parul_internship_system`). TEC is the **primary business
 owner of the internship recruitment lifecycle**.

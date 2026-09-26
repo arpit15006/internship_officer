@@ -474,7 +474,7 @@ export default function ApplicationDetailPage({
           <DialogHeader>
             <DialogTitle>Terminate Internship</DialogTitle>
             <DialogDescription>
-              This closes the application permanently. The student, TEC and the department coordinator will be notified.
+              This closes the application permanently. The student, the Internship Cell and the department coordinator will be notified.
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-1.5">
@@ -517,7 +517,7 @@ export default function ApplicationDetailPage({
           <DialogHeader>
             <DialogTitle>Complete Internship</DialogTitle>
             <DialogDescription>
-              Marks the internship as successfully completed. The student, TEC and the department coordinator will be notified. The certificate is issued physically by the Internship Cell office.
+              Marks the internship as successfully completed. The student, the Internship Cell and the department coordinator will be notified. The certificate is issued physically by the Internship Cell office.
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-1.5">

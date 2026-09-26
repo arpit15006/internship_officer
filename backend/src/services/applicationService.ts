@@ -546,7 +546,7 @@ export async function terminateApplication(
       name: updated.studentName,
       role: updated.advertisementTitle,
       department: dept ?? updated.department,
-      terminatedBy: 'Internship Cell (TEC)',
+      terminatedBy: 'Internship Cell',
       reason,
     },
   });
@@ -560,7 +560,7 @@ export async function terminateApplication(
       name: 'Internship Cell',
       role: updated.advertisementTitle,
       department: dept ?? updated.department,
-      terminatedBy: 'Internship Cell (TEC)',
+      terminatedBy: 'Internship Cell',
       reason,
     },
   });
@@ -581,7 +581,7 @@ export async function terminateApplication(
           name: coord.name ?? 'Coordinator',
           role: updated.advertisementTitle,
           department: dept,
-          terminatedBy: 'Internship Cell (TEC)',
+          terminatedBy: 'Internship Cell',
           reason,
         },
       });
@@ -670,7 +670,7 @@ export async function completeInternship(
       name: updated.studentName,
       role: updated.advertisementTitle,
       department: dept ?? updated.department,
-      completedBy: 'Internship Cell (TEC)',
+      completedBy: 'Internship Cell',
       remarks,
     },
   });
@@ -691,7 +691,7 @@ export async function completeInternship(
           name: updated.studentName,
           role: updated.advertisementTitle,
           department: dept,
-          completedBy: 'Internship Cell (TEC)',
+          completedBy: 'Internship Cell',
           remarks,
         },
       });

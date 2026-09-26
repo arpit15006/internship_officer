@@ -73,7 +73,7 @@ export default function LoginPage() {
             Internship Cell operations console
           </h2>
           <p className="mt-4 text-[15px] leading-relaxed text-muted-foreground">
-            The central console for the Technical Events Cell — publish opportunities, review
+            The central console for the Internship Cell — publish opportunities, review
             applications, run interviews and drive the training-to-offer pipeline.
           </p>
 
@@ -93,7 +93,7 @@ export default function LoginPage() {
         </div>
 
         <p className="absolute bottom-12 left-12 text-xs text-muted-foreground xl:left-16">
-          {`© ${YEAR} Parul University · Technical Events Cell`}
+          {`© ${YEAR} Parul University · Internship Cell`}
         </p>
       </aside>
 
@@ -200,7 +200,7 @@ export default function LoginPage() {
           </div>
 
           <p className="mt-8 text-center text-xs text-muted-foreground lg:hidden">
-            {`© ${YEAR} Parul University · Technical Events Cell`}
+            {`© ${YEAR} Parul University · Internship Cell`}
           </p>
         </div>
       </section>

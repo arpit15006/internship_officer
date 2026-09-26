@@ -49,7 +49,7 @@ async function renderPdf(title: string, lines: Array<{ text: string; heading?: b
 
   page.drawText('Parul University', { x: left, y, size: 18, font: bold, color: rgb(0.11, 0.18, 0.45) });
   y -= 20;
-  page.drawText('Technical Events Cell', { x: left, y, size: 11, font, color: rgb(0.35, 0.35, 0.35) });
+  page.drawText('Internship Cell', { x: left, y, size: 11, font, color: rgb(0.35, 0.35, 0.35) });
   y -= 30;
   page.drawText(title, { x: left, y, size: 15, font: bold, color: rgb(0.1, 0.1, 0.1) });
   y -= 28;
@@ -604,7 +604,7 @@ export async function generateCompletionCertificate(app: Record<string, unknown>
     { text: '' },
     { text: `Issued on: ${fmtDate(nowIso())}` },
     { text: '' },
-    { text: 'Technical Events Cell' },
+    { text: 'Internship Cell' },
     { text: 'Parul University' },
   ]);
   const ref = await persist('completion_certificate', String(app.id), bytes, generatedBy);
