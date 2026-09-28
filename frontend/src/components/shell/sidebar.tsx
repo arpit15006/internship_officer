@@ -16,6 +16,7 @@ import {
   SidebarMenuItem,
   SidebarProvider,
   SidebarRail,
+  useSidebar,
 } from "@/components/ui/sidebar";
 
 export function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
@@ -89,6 +90,26 @@ export function SidebarShell({ children }: { children: React.ReactNode }) {
     <SidebarProvider defaultOpen={defaultOpen} className="bg-background">
       {children}
     </SidebarProvider>
+  );
+}
+
+/**
+ * The page's content column. Expanded, it keeps its 80rem width, centred.
+ * Collapsing the sidebar is a request for more room, so the cap lifts and the
+ * content takes the full width — easing over the same 200ms the sidebar does,
+ * so the two move together instead of the content jumping when it lands.
+ */
+export function PageContent({ children }: { children: React.ReactNode }) {
+  const { state } = useSidebar();
+  return (
+    <div
+      className={cn(
+        "mx-auto w-full max-w-7xl transition-[max-width] duration-200 ease-linear",
+        state === "collapsed" && "lg:max-w-full",
+      )}
+    >
+      {children}
+    </div>
   );
 }
 
