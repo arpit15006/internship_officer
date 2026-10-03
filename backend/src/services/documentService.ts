@@ -517,8 +517,18 @@ export async function renderOfferLetter(app: Record<string, unknown>): Promise<U
   y -= 14;
 
   // --- Offer details card ---------------------------------------------------
+  // "Department" is where the internship happens — the cell the officer routed
+  // the student to at interview (assignedDepartment, e.g. "IQAC Cell") — not
+  // the student's own academic department, which is what app.department holds.
+  // Every application that can have an offer letter has been routed; the
+  // fallback covers an ad with a single placement department and nothing else,
+  // so the student's academic department never lands here.
+  const placements = Array.isArray(ad.placementDepartments) ? (ad.placementDepartments as unknown[]).map(String) : [];
+  const internshipDept =
+    (typeof app.assignedDepartment === 'string' && app.assignedDepartment.trim()) ||
+    (placements.length === 1 ? placements[0] : '');
   const rows: Array<[string, string, string, string]> = [
-    ['Position', dashv(app.advertisementTitle), 'Department', dashv(app.department)],
+    ['Position', dashv(app.advertisementTitle), 'Department', dashv(internshipDept)],
     ['Start Date', fmtDate(joining.startDate as string), 'Reporting Time', dashv(joining.joiningTime)],
     ['Reporting Venue', dashv(joining.reportingVenue), 'Duration', dashv(ad.duration)],
   ];
