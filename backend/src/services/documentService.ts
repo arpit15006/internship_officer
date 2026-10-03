@@ -480,13 +480,13 @@ export async function renderOfferLetter(app: Record<string, unknown>): Promise<U
     } catch { /* fall back to type */ }
   }
   if (!logoDrawn) T('PARUL UNIVERSITY', M, cy - 6, 19, bold, white);
-  RT('Training & Placement (Internship) Cell', RIGHT, cy + 3, 10.5, font, rgb(0.82, 0.85, 0.94));
+  RT('Internship Cell', RIGHT, cy + 3, 10.5, font, rgb(0.82, 0.85, 0.94));
   RT('Waghodia Road, Vadodara, Gujarat — 391760', RIGHT, cy - 11, 8, font, rgb(0.72, 0.76, 0.88));
 
   let y = H - bandH - 30;
 
   // --- Ref + Date -----------------------------------------------------------
-  const refNo = `PU/TPC/INT/${String(app.applicationId || app.id || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(-8) || 'XXXX'}`;
+  const refNo = `PU/IC/INT/${String(app.applicationId || app.id || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(-8) || 'XXXX'}`;
   T(`Ref: ${refNo}`, M, y, 9.5, font, gray);
   RT(`Date: ${fmtDate(nowIso())}`, RIGHT, y, 9.5, font, gray);
   y -= 34;
@@ -555,13 +555,21 @@ export async function renderOfferLetter(app: Record<string, unknown>): Promise<U
   const sx = M + 44, sy = sigY - 6;
   page.drawEllipse({ x: sx, y: sy, xScale: 34, yScale: 34, borderColor: navy, borderWidth: 1.4 });
   page.drawEllipse({ x: sx, y: sy, xScale: 27, yScale: 27, borderColor: gold, borderWidth: 0.8 });
-  CT('PARUL', sx, sy + 4, 8, bold, navy);
-  CT('T&P CELL', sx, sy - 7, 6.5, bold, gold);
-  CT('* OFFICIAL *', sx, sy - 20, 5, font, gray);
+  // "INTERNSHIP CELL" is too wide for one line inside the inner ring, so it
+  // takes two, each sized down if needed to stay well inside the circle.
+  const sealLine = (s: string, y: number, size: number, f: typeof font, color: typeof dark, maxW: number) => {
+    let sz = size;
+    while (sz > 4 && f.widthOfTextAtSize(s, sz) > maxW) sz -= 0.25;
+    CT(s, sx, y, sz, f, color);
+  };
+  sealLine('PARUL', sy + 8, 8, bold, navy, 40);
+  sealLine('INTERNSHIP', sy - 3, 6.5, bold, gold, 42);
+  sealLine('CELL', sy - 11.5, 6.5, bold, gold, 42);
+  sealLine('* OFFICIAL *', sy - 21, 5, font, gray, 30);
   // Signature (right)
   page.drawRectangle({ x: RIGHT - 180, y: sigY, width: 180, height: 0.8, color: rgb(0.3, 0.3, 0.3) });
   RT('Authorized Signatory', RIGHT, sigY - 14, 10, bold, dark);
-  RT('Training & Placement (Internship) Cell', RIGHT, sigY - 27, 8.5, font, gray);
+  RT('Internship Cell', RIGHT, sigY - 27, 8.5, font, gray);
   RT('Parul University', RIGHT, sigY - 39, 8.5, font, gray);
 
   // --- Footer ---------------------------------------------------------------
