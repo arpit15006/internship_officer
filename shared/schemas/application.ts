@@ -70,12 +70,16 @@ export const completeInternshipSchema = z.object({
 });
 export type CompleteInternshipInput = z.infer<typeof completeInternshipSchema>;
 
-/** Ready to Join — start date, time, venue, instructions, offer notes. */
+/**
+ * Ready to Join — start date, time, venue, offer notes. Reporting instructions
+ * are no longer printed on the offer letter, so the form stopped asking; the
+ * field stays optional so older applications that carry one still read fine.
+ */
 export const readyToJoinSchema = z.object({
   startDate: isoDate,
   joiningTime: timeString,
   reportingVenue: requiredText('Reporting Venue', 1, 200),
-  reportingInstructions: requiredText('Reporting Instructions', 1, 2000),
+  reportingInstructions: longText(2000).optional(),
   offerLetterNotes: requiredText('Offer Letter Notes', 1, 2000),
 });
 export type ReadyToJoinInput = z.infer<typeof readyToJoinSchema>;

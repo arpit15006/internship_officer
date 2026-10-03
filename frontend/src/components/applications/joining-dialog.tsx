@@ -45,7 +45,6 @@ export function JoiningDialog({
       startDate: "",
       joiningTime: "09:00",
       reportingVenue: "",
-      reportingInstructions: "Report to HR division with all original academic transcripts and certificates.",
       offerLetterNotes: "We are pleased to offer you this internship position based on your successful interview and training evaluations.",
     },
   });
@@ -111,20 +110,6 @@ export function JoiningDialog({
               {...register("reportingVenue")}
             />
             {errors.reportingVenue ? <p className="text-xs text-destructive">{errors.reportingVenue.message}</p> : null}
-          </div>
-
-          <div className="space-y-1.5">
-            <Label htmlFor="reportingInstructions">Reporting Instructions *</Label>
-            <Textarea
-              id="reportingInstructions"
-              placeholder="Bring certificates, ID proof, copy of passport..."
-              className="resize-none h-16"
-              aria-invalid={!!errors.reportingInstructions}
-              {...register("reportingInstructions")}
-            />
-            {errors.reportingInstructions ? (
-              <p className="text-xs text-destructive">{errors.reportingInstructions.message}</p>
-            ) : null}
           </div>
 
           <div className="space-y-1.5">

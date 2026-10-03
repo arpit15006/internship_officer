@@ -143,7 +143,7 @@ export interface TimelineMetadata {
     startDate: string;
     joiningTime: string;
     reportingVenue: string;
-    reportingInstructions: string;
+    reportingInstructions?: string;
     offerLetterNotes?: string;
   };
   offerLetter?: {
@@ -190,7 +190,7 @@ export interface JoiningDetails {
   startDate: string;
   joiningTime: string;
   reportingVenue: string;
-  reportingInstructions: string;
+  reportingInstructions?: string;
   offerLetterNotes: string;
   offerLetterSentAt?: string;
 }

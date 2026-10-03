@@ -511,7 +511,7 @@ export async function renderOfferLetter(app: Record<string, unknown>): Promise<U
   y -= 20;
 
   y = para(
-    "It is with great pleasure that we extend this formal offer of internship at Parul University's Training & Placement (Internship) Cell. Following the successful completion of your selection and evaluation process, we are delighted to confirm your appointment for the position detailed below.",
+    "Congratulations on successfully clearing every stage of our rigorous evaluation process! We are delighted to confirm your internship appointment at Parul University's Internship Cell. Your selection is a direct reflection of your impressive talent and training performance.",
     M, y, 10.5, font, dark, CW, 15,
   );
   y -= 14;
@@ -521,7 +521,6 @@ export async function renderOfferLetter(app: Record<string, unknown>): Promise<U
     ['Position', dashv(app.advertisementTitle), 'Department', dashv(app.department)],
     ['Start Date', fmtDate(joining.startDate as string), 'Reporting Time', dashv(joining.joiningTime)],
     ['Reporting Venue', dashv(joining.reportingVenue), 'Duration', dashv(ad.duration)],
-    ['Stipend', ad.stipend ? `Rs. ${ad.stipend}` : '—', 'Status', 'Confirmed'],
   ];
   const cardH = 26 + rows.length * 22 + 12;
   const cardTop = y;
@@ -539,17 +538,13 @@ export async function renderOfferLetter(app: Record<string, unknown>): Promise<U
   }
   y = cardTop - cardH - 18;
 
-  // --- Reporting instructions / notes --------------------------------------
-  if (joining.reportingInstructions && String(joining.reportingInstructions).trim()) {
-    T('Reporting Instructions', M, y, 9.5, bold, navy); y -= 15;
-    y = para(String(joining.reportingInstructions), M, y, 10, font, dark, CW, 14) - 8;
-  }
+  // --- Officer's notes -------------------------------------------------------
   if (joining.offerLetterNotes && String(joining.offerLetterNotes).trim()) {
     y = para(String(joining.offerLetterNotes), M, y, 10, italic, gray, CW, 14) - 8;
   }
 
   y = para(
-    'We warmly welcome you and look forward to your enthusiasm, professionalism and valuable contribution during the course of this internship. Please carry a printed copy of this letter on your first day of reporting.',
+    'We extend a warm welcome to our department and look forward to your enthusiasm and valuable contributions. Please ensure you have a printed copy of this offer letter with you on day one.',
     M, y, 10.5, font, dark, CW, 15,
   );
   y -= 24;
