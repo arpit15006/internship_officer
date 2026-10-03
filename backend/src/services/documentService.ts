@@ -572,7 +572,7 @@ export async function renderOfferLetter(app: Record<string, unknown>): Promise<U
     while (sz > 4 && f.widthOfTextAtSize(s, sz) > maxW) sz -= 0.25;
     CT(s, sx, y, sz, f, color);
   };
-  sealLine('PARUL', sy + 8, 8, bold, navy, 40);
+  sealLine('PU', sy + 8, 8, bold, navy, 40);
   sealLine('INTERNSHIP', sy - 3, 6.5, bold, gold, 42);
   sealLine('CELL', sy - 11.5, 6.5, bold, gold, 42);
   sealLine('* OFFICIAL *', sy - 21, 5, font, gray, 30);
