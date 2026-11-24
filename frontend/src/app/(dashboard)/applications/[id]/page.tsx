@@ -2,7 +2,7 @@
 
 import { use, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, Star, X, CheckCircle2, FileDown, Mail } from "lucide-react";
+import { ArrowLeft, Star, X, CheckCircle2, FileDown } from "lucide-react";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/page-header";
 import { StatusBadge } from "@/components/status-badge";
@@ -130,9 +130,6 @@ export default function ApplicationDetailPage({
         description={`${app.enrollmentNumber} · ${app.department}`}
         actions={
           <div className="flex flex-wrap items-center gap-2">
-            <Button asChild variant="outline" className="cursor-pointer">
-              <Link href={`/emails?applicationId=${app.id}`}><Mail className="h-4 w-4" /> Email</Link>
-            </Button>
             {app.resume ? (
               <Button asChild variant="outline" className="cursor-pointer">
                 <a href={apiUrl(`/applications/${app.id}/resume`)} target="_blank" rel="noreferrer">
@@ -153,7 +150,7 @@ export default function ApplicationDetailPage({
               disabled={app.status !== "Interview Scheduled"}
               onClick={() => setInterviewOpen(true)}
             >
-              <CheckCircle2 className="h-4 w-4" /> Complete Interview
+              <CheckCircle2 className="h-4 w-4" /> Round 1
             </Button>
             <Button
               className="cursor-pointer bg-emerald-600 hover:bg-emerald-700 text-white border-none"
@@ -330,7 +327,7 @@ export default function ApplicationDetailPage({
               <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
                 <Field label="Result" value={app.interviewResult.result} />
                 <Field label="Outcome" value={app.interviewResult.decision} />
-                <Field label="Recommendation" value={app.interviewResult.recommendation} />
+                <Field label="Recommendation" value={app.interviewResult.recommendation || "—"} />
                 <Field label="Completed" value={fmtDateTime(app.interviewResult.completedAt)} />
               </div>
               {app.interviewResult.remarks ? (
@@ -452,7 +449,7 @@ export default function ApplicationDetailPage({
         onConfirm={(input) =>
           interviewComplete.mutate(
             { id: app.id, input },
-            { onSuccess: () => { toast.success("Interview marked complete"); setInterviewOpen(false); } },
+            { onSuccess: () => { toast.success("Round 1 complete"); setInterviewOpen(false); } },
           )
         }
       />

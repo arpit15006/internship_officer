@@ -1,4 +1,4 @@
-import type { DashboardResponse } from '@icmp/shared';
+import { applicationStatusLabel, type DashboardResponse } from '@icmp/shared';
 import { repos } from '../repositories';
 import { AuditLogModel } from '../db/models';
 
@@ -49,8 +49,8 @@ export async function getDashboard(): Promise<DashboardResponse> {
   for (const a of apps) {
     statusMap.set(a.status, (statusMap.get(a.status) ?? 0) + 1);
   }
-  const statusDistribution = [...statusMap.entries()].map(([label, value]) => ({
-    label,
+  const statusDistribution = [...statusMap.entries()].map(([status, value]) => ({
+    label: applicationStatusLabel(status),
     value,
   }));
 

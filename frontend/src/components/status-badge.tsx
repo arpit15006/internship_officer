@@ -1,5 +1,5 @@
 import { cn } from "@/lib/utils";
-import type { AdvertisementStatus, ApplicationStatus } from "@icmp/shared";
+import { applicationStatusLabel, type AdvertisementStatus, type ApplicationStatus } from "@icmp/shared";
 
 type Status = AdvertisementStatus | ApplicationStatus;
 
@@ -34,7 +34,7 @@ export function StatusBadge({ status, className }: { status: Status; className?:
         className,
       )}
     >
-      {LABELS[status] ?? status}
+      {LABELS[status] ?? applicationStatusLabel(status)}
     </span>
   );
 }

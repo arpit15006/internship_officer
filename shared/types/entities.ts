@@ -343,3 +343,29 @@ export interface Notification {
   read: boolean;
   createdAt: string;
 }
+
+/** One officer-editable email template, as the Emails → Templates editor shows it. */
+export interface EditableEmailTemplate {
+  key: string;
+  label: string;
+  /** Who receives it: the editor groups templates by this. */
+  audience: 'student' | 'internship_cell' | 'coordinator' | 'several';
+  /** When it is sent and to whom. */
+  description: string;
+  /** Placeholders this template can use, e.g. { key: 'name', label: "Student's name" }. */
+  placeholders: { key: string; label: string }[];
+  subject: string;
+  body: string;
+  defaultSubject: string;
+  defaultBody: string;
+  /** True when the officer has saved a version that differs from the default. */
+  customised: boolean;
+  updatedAt: string | null;
+  updatedByName: string | null;
+}
+
+/** A rendered template: what the recipient would receive. */
+export interface EmailTemplatePreview {
+  subject: string;
+  html: string;
+}

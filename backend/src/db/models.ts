@@ -334,6 +334,34 @@ const emailSchema = new Schema(
 );
 export const EmailLogModel = makeModel<EmailLog>('EmailLog', emailSchema, 'emailLogs');
 
+// Officer-edited email templates (Emails → Templates), owned by this portal.
+// Only edits are stored: a template with no row here uses its built-in default
+// (email/templates/editable.ts), so "reset to default" deletes the row.
+export interface EmailTemplateOverride {
+  key: string;
+  subject: string;
+  body: string;
+  updatedAt: string;
+  updatedBy: string;
+  updatedByName: string;
+}
+const emailTemplateSchema = new Schema(
+  {
+    key: { type: String, required: true, unique: true },
+    subject: { type: String, required: true },
+    body: { type: String, required: true },
+    updatedAt: { type: String, required: true },
+    updatedBy: { type: String, default: '' },
+    updatedByName: { type: String, default: '' },
+  },
+  baseOptions,
+);
+export const EmailTemplateModel = makeModel<EmailTemplateOverride>(
+  'EmailTemplate',
+  emailTemplateSchema,
+  'emailTemplates',
+);
+
 // ---------------------------------------------------------------------------
 // Notification
 // ---------------------------------------------------------------------------

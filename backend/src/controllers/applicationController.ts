@@ -40,7 +40,7 @@ export async function interviewComplete(req: Request, res: Response) {
     req.params.id,
     req.body as InterviewCompleteInput,
   );
-  return ok(res, app, 'Interview marked complete');
+  return ok(res, app, 'Round 1 complete');
 }
 
 export async function markJoined(req: Request, res: Response) {

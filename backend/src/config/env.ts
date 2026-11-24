@@ -57,6 +57,8 @@ export const env = {
   mongoDbName: process.env.MONGODB_DB_NAME ?? 'parul_internship_system',
 
   email: {
+    // Outside production every mail goes here instead (see email/provider.ts).
+    devRedirect: (process.env.EMAIL_DEV_REDIRECT ?? '').trim(),
     host: process.env.SMTP_HOST ?? '',
     port: process.env.SMTP_PORT ? parseInt(process.env.SMTP_PORT, 10) : 0,
     // SMTP_SECURE overrides the port-based heuristic (true => 465/implicit TLS).

@@ -1,6 +1,6 @@
 import ExcelJS from 'exceljs';
 import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
-import type { Application, ReportQuery, ReportType } from '@icmp/shared';
+import { applicationStatusLabel, type Application, type ReportQuery, type ReportType } from '@icmp/shared';
 import { repos } from '../repositories';
 
 export interface ReportFile {
@@ -75,7 +75,7 @@ async function buildTable(type: ReportType, q: ReportQuery): Promise<ReportTable
           a.enrollmentNumber,
           a.department,
           a.cgpa,
-          a.status,
+          applicationStatusLabel(a.status),
           a.advertisementTitle,
         ]),
       };
@@ -90,7 +90,7 @@ async function buildTable(type: ReportType, q: ReportQuery): Promise<ReportTable
           a.department,
           a.cgpa,
           a.trainingRecord?.attendance ?? '—',
-          a.status,
+          applicationStatusLabel(a.status),
           String(a.appliedDate || a.createdAt || '').slice(0, 10),
         ]),
       };
@@ -105,7 +105,7 @@ async function buildTable(type: ReportType, q: ReportQuery): Promise<ReportTable
           a.enrollmentNumber,
           a.department,
           a.cgpa,
-          a.status,
+          applicationStatusLabel(a.status),
           String(a.appliedDate || a.createdAt || '').slice(0, 10),
           a.advertisementTitle,
         ]),

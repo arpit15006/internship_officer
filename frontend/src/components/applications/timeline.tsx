@@ -9,6 +9,17 @@ const DOT: Record<string, string> = {
   round1: "bg-success",
 };
 
+/**
+ * Entries written before Round 1 / Round 2 naming said "Selected For Training"
+ * and "Interview Completed. Decision: …"; show them with today's wording.
+ */
+function display(e: TimelineEntry): { title: string; description: string } {
+  if (e.type === "selected_for_training") {
+    return { title: "Selected for Round 2", description: "Round 1 Complete." };
+  }
+  return { title: e.title, description: e.description };
+}
+
 export function Timeline({ entries }: { entries: TimelineEntry[] }) {
   if (!entries.length) {
     return <p className="text-sm text-muted-foreground">No timeline events yet.</p>;
@@ -19,6 +30,7 @@ export function Timeline({ entries }: { entries: TimelineEntry[] }) {
     <ol className="space-y-0">
       {sorted.map((e, i) => {
         const isLast = i === sorted.length - 1;
+        const { title, description } = display(e);
         return (
           <li key={`${e.id || 'tl'}_${i}`} className="flex gap-3">
             {/* Dot + connecting line column */}
@@ -37,8 +49,8 @@ export function Timeline({ entries }: { entries: TimelineEntry[] }) {
 
             {/* Content */}
             <div className={cn("min-w-0 flex-1", !isLast && "pb-5")}>
-              <p className="text-sm font-medium text-foreground">{e.title}</p>
-              <p className="text-sm text-muted-foreground">{e.description}</p>
+              <p className="text-sm font-medium text-foreground">{title}</p>
+              <p className="text-sm text-muted-foreground">{description}</p>
               <p className="mt-0.5 text-xs text-muted-foreground/70">
                 {fmtDateTime(e.at)}
               </p>

@@ -15,6 +15,7 @@ import { logger } from '../config/logger';
 import { makeId, nowIso } from '../utils/ids';
 import { emailProvider, type SendArgs, type SendResult, type EmailAttachment } from './provider';
 import { renderLifecycleTemplate, type TemplateData } from './templates/registry';
+import { isEditableTemplate, renderEditableTemplate } from './templates/editable';
 
 const MAX_ATTEMPTS = 3;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -59,7 +60,11 @@ export interface SendTemplateOptions {
  * persisted EmailLog (status 'sent' | 'failed') and never throws.
  */
 export async function sendTemplateEmail(opts: SendTemplateOptions): Promise<EmailLog> {
-  const rendered = renderLifecycleTemplate(opts.template, opts.data ?? {});
+  // Templates the Internship Cell edits in Emails → Templates use the saved
+  // version (or its default); the rest come from the shared registry.
+  const rendered = isEditableTemplate(opts.template)
+    ? await renderEditableTemplate(opts.template, opts.data ?? {})
+    : renderLifecycleTemplate(opts.template, opts.data ?? {});
   const subject = opts.subjectOverride || rendered?.subject || opts.template;
   const html = rendered?.html ?? `<p>${subject}</p>`;
   const text = rendered?.text ?? subject;

@@ -5,10 +5,9 @@ import type {
   Advertisement,
   AdvertisementQuery,
   CreateAdvertisementInput,
-  Paginated,
   UpdateAdvertisementInput,
 } from "@icmp/shared";
-import { api, qs } from "@/lib/api";
+import { api, getAllPages } from "@/lib/api";
 
 const KEY = "advertisements";
 
@@ -22,10 +21,11 @@ function useInvalidateAds() {
   };
 }
 
+/** Every advertisement matching the filters, in one list (no pages). */
 export function useAdvertisements(query: Partial<AdvertisementQuery>) {
   return useQuery({
     queryKey: [KEY, query],
-    queryFn: () => api.get<Paginated<Advertisement>>(`/advertisements${qs(query)}`),
+    queryFn: () => getAllPages<Advertisement>("/advertisements", query),
   });
 }
 

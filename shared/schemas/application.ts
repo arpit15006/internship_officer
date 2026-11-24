@@ -50,7 +50,8 @@ export type RejectInput = z.infer<typeof rejectSchema>;
 export const interviewCompleteSchema = z.object({
   result: requiredText('Interview Result', 1, 100),
   remarks: longText(2000).optional().default(''),
-  recommendation: requiredText('Recommendation', 1, 500),
+  // No longer asked in the Round 1 dialog; kept for older records and callers.
+  recommendation: longText(500).optional().default(''),
   decision: requiredText('Decision', 1, 100),
   // The ONE placement department (of the ad's placementDepartments) this
   // student is routed to for training — its coordinator takes over.

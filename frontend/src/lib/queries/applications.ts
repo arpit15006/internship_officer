@@ -12,7 +12,7 @@ import type {
   InterviewCompleteInput,
   ReadyToJoinInput,
 } from "@icmp/shared";
-import { api, qs } from "@/lib/api";
+import { api, getAllPages, qs } from "@/lib/api";
 
 const KEY = "applications";
 
@@ -22,6 +22,14 @@ export function useApplications(query: Partial<ApplicationQuery>) {
   return useQuery({
     queryKey: [KEY, query],
     queryFn: () => api.get<Paginated<Application>>(`/applications${qs(query)}`),
+  });
+}
+
+/** Every application matching the filters, in one list (no pages). */
+export function useAllApplications(query: Partial<ApplicationQuery>) {
+  return useQuery({
+    queryKey: [KEY, "all", query],
+    queryFn: () => getAllPages<Application>("/applications", query),
   });
 }
 

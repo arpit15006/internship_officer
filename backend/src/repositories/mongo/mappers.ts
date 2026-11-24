@@ -198,7 +198,8 @@ export function toApplication(
     cgpa,
     attendance,
     spiScores: Object.keys(spiScores).length > 0 ? spiScores : null,
-    semester: toNum(fd.semester),
+    // The form is the source; the signup profile covers older applications.
+    semester: toNum(fd.semester) ?? toNum((student as Record<string, unknown> | null)?.semester),
     backlogs: toNum(fd.backlogs),
     skillsText: (fd.tasksCanPerform as string) || null,
     studentSkills:

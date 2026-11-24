@@ -102,7 +102,7 @@ export default function ReportsPage() {
           <h2 className="text-sm font-semibold">{data?.title ?? "Report"}</h2>
           <p className="text-xs text-muted-foreground">{data ? `${data.rows.length} records` : ""}</p>
         </div>
-        <div className="max-h-[calc(100vh-24rem)] overflow-auto">
+        <div className="max-h-[calc(100vh-24rem)] overflow-auto [&_[data-slot=table-container]]:overflow-visible">
           {isLoading || !data ? (
             <div className="space-y-2 p-4">
               {Array.from({ length: 8 }).map((_, i) => <Skeleton key={i} className="h-6 w-full" />)}

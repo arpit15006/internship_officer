@@ -6,20 +6,15 @@ import { useRouter } from "next/navigation";
 import { Search, MoreHorizontal, Star, X, CheckCircle2, FileText } from "lucide-react";
 import { toast } from "sonner";
 import {
+  APPLICATION_STATUS,
   APPLICATION_STATUSES,
+  applicationStatusLabel,
   DEPARTMENTS,
   type ApplicationQuery,
   type ApplicationStatus,
 } from "@icmp/shared";
 import { StatusBadge } from "@/components/status-badge";
 import { EmptyState } from "@/components/empty-state";
-import {
-  Pagination,
-  PaginationContent,
-  PaginationItem,
-  PaginationNext,
-  PaginationPrevious,
-} from "@/components/ui/pagination";
 import { RejectDialog } from "@/components/applications/reject-dialog";
 import { ShortlistDialog } from "@/components/applications/shortlist-dialog";
 import { InterviewDialog } from "@/components/applications/interview-dialog";
@@ -52,21 +47,17 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import {
-  useApplications,
+  useAllApplications,
   useBulkReject,
   useBulkShortlist,
   useShortlist,
   useInterviewComplete,
 } from "@/lib/queries/applications";
 import { useRejectWithUndo } from "@/lib/use-reject-with-undo";
-import { fmtDate } from "@/lib/format";
+import { fmtDate, shortDept } from "@/lib/format";
 
 const ALL = "__all__";
 
-const STATUS_ITEMS: Record<string, string> = {
-  [ALL]: "All statuses",
-  ...Object.fromEntries(APPLICATION_STATUSES.map((s) => [s, s])),
-};
 const DEPT_ITEMS: Record<string, string> = {
   [ALL]: "All departments",
   ...Object.fromEntries(DEPARTMENTS.map((d) => [d, d])),
@@ -75,13 +66,21 @@ const DEPT_ITEMS: Record<string, string> = {
 export function ApplicationsTable({
   fixed,
   title,
+  applicationsLayout = false,
 }: {
   /** Locked filters (e.g. status=Shortlisted for the Shortlisted page). */
   fixed?: Partial<ApplicationQuery>;
   title?: string;
+  /**
+   * The Applications page layout:
+   * - Semester in place of CGPA and Attendance, and no Min CGPA filter;
+   * - the status sits under the applied post instead of in its own column;
+   * - shortlisted (Interview Scheduled) applications are left out: they are
+   *   on the Shortlisted page, which keeps the full columns.
+   */
+  applicationsLayout?: boolean;
 }) {
   const router = useRouter();
-  const [page, setPage] = useState(1);
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState<string>(ALL);
   const [department, setDepartment] = useState<string>(ALL);
@@ -99,18 +98,26 @@ export function ApplicationsTable({
   const [shortlistTarget, setShortlistTarget] = useState<string | null>(null);
   const [interviewTarget, setInterviewTarget] = useState<string | null>(null);
 
-  const { data, isLoading } = useApplications({
-    page,
-    limit: 10,
+  const query: Partial<ApplicationQuery> = {
     search: search || undefined,
     status: status === ALL ? undefined : (status as ApplicationStatus),
     department: department === ALL ? undefined : (department as (typeof DEPARTMENTS)[number]),
     gender: gender === ALL ? undefined : gender,
-    cgpaMin: cgpaMin ? Number(cgpaMin) : undefined,
+    cgpaMin: !applicationsLayout && cgpaMin ? Number(cgpaMin) : undefined,
     dateFrom: dateFrom || undefined,
     dateTo: dateTo || undefined,
     ...fixed,
-  });
+  };
+  // Every match in one scrolling list: no pages.
+  const { data, isLoading } = useAllApplications(query);
+  const colCount = applicationsLayout ? 9 : 11;
+  const statusOptions = applicationsLayout
+    ? APPLICATION_STATUSES.filter((st) => st !== APPLICATION_STATUS.INTERVIEW_SCHEDULED)
+    : APPLICATION_STATUSES;
+  const statusItems: Record<string, string> = {
+    [ALL]: "All statuses",
+    ...Object.fromEntries(statusOptions.map((st) => [st, applicationStatusLabel(st)])),
+  };
 
   const shortlist = useShortlist();
   const interviewComplete = useInterviewComplete();
@@ -118,7 +125,9 @@ export function ApplicationsTable({
   const bulkRejectM = useBulkReject();
   const { rejectWithUndo } = useRejectWithUndo();
 
-  const items = data?.items ?? [];
+  const items = (data?.items ?? []).filter(
+    (a) => !(applicationsLayout && a.status === APPLICATION_STATUS.INTERVIEW_SCHEDULED),
+  );
   const allSelected = items.length > 0 && items.every((a) => selected.has(a.id));
 
   const toggleAll = () => {
@@ -146,27 +155,27 @@ export function ApplicationsTable({
               placeholder="Search…"
               className="pl-8"
               value={search}
-              onChange={(e) => { setSearch(e.target.value); setPage(1); }}
+              onChange={(e) => { setSearch(e.target.value); }}
               aria-label="Search applications"
             />
           </div>
           {!fixed?.status ? (
-            <Select items={STATUS_ITEMS} value={status} onValueChange={(v) => { setStatus(v ?? ALL); setPage(1); }}>
+            <Select items={statusItems} value={status} onValueChange={(v) => { setStatus(v ?? ALL); }}>
               <SelectTrigger className="w-32 shrink-0" aria-label="Filter by status"><SelectValue /></SelectTrigger>
               <SelectContent className="w-60 max-w-[92vw]">
                 <SelectItem value={ALL} className="whitespace-normal break-words">All statuses</SelectItem>
-                {APPLICATION_STATUSES.map((s) => <SelectItem key={s} value={s} className="whitespace-normal break-words leading-snug">{s}</SelectItem>)}
+                {statusOptions.map((s) => <SelectItem key={s} value={s} className="whitespace-normal break-words leading-snug">{applicationStatusLabel(s)}</SelectItem>)}
               </SelectContent>
             </Select>
           ) : null}
-          <Select items={deptItems} value={department} onValueChange={(v) => { setDepartment(v ?? ALL); setPage(1); }}>
+          <Select items={deptItems} value={department} onValueChange={(v) => { setDepartment(v ?? ALL); }}>
             <SelectTrigger className="w-44 shrink-0" aria-label="Filter by applied (post) department"><SelectValue /></SelectTrigger>
             <SelectContent className="max-h-80 w-[420px] max-w-[92vw] overflow-y-auto">
               <SelectItem value={ALL} className="whitespace-normal break-words">All post departments</SelectItem>
               {deptNames.map((d) => <SelectItem key={d} value={d} className="whitespace-normal break-words leading-snug">{d}</SelectItem>)}
             </SelectContent>
           </Select>
-          <Select items={{ [ALL]: "All genders", male: "Male", female: "Female", other: "Other" }} value={gender} onValueChange={(v) => { setGender(v ?? ALL); setPage(1); }}>
+          <Select items={{ [ALL]: "All genders", male: "Male", female: "Female", other: "Other" }} value={gender} onValueChange={(v) => { setGender(v ?? ALL); }}>
             <SelectTrigger className="w-32 shrink-0" aria-label="Filter by gender"><SelectValue /></SelectTrigger>
             <SelectContent>
               <SelectItem value={ALL}>All genders</SelectItem>
@@ -175,21 +184,23 @@ export function ApplicationsTable({
               <SelectItem value="other">Other</SelectItem>
             </SelectContent>
           </Select>
-          <Input
-            type="number" step="0.1" min={0} max={10}
-            placeholder="Min CGPA"
-            className="w-24 shrink-0"
-            value={cgpaMin}
-            onChange={(e) => { setCgpaMin(e.target.value); setPage(1); }}
-            aria-label="Minimum CGPA"
-          />
+          {!applicationsLayout ? (
+            <Input
+              type="number" step="0.1" min={0} max={10}
+              placeholder="Min CGPA"
+              className="w-24 shrink-0"
+              value={cgpaMin}
+              onChange={(e) => { setCgpaMin(e.target.value); }}
+              aria-label="Minimum CGPA"
+            />
+          ) : null}
           <div className="flex items-center gap-1 shrink-0">
             <span className="text-[11px] text-muted-foreground whitespace-nowrap">From</span>
-            <DatePicker className="w-[115px] shrink-0" value={dateFrom} onChange={(val) => { setDateFrom(val); setPage(1); }} />
+            <DatePicker className="w-[115px] shrink-0" value={dateFrom} onChange={(val) => { setDateFrom(val); }} />
           </div>
           <div className="flex items-center gap-1 shrink-0">
             <span className="text-[11px] text-muted-foreground whitespace-nowrap">To</span>
-            <DatePicker className="w-[115px] shrink-0" value={dateTo} onChange={(val) => { setDateTo(val); setPage(1); }} />
+            <DatePicker className="w-[115px] shrink-0" value={dateTo} onChange={(val) => { setDateTo(val); }} />
           </div>
         </div>
       </Card>
@@ -216,7 +227,7 @@ export function ApplicationsTable({
       ) : null}
 
       <Card className="flex min-h-0 flex-1 flex-col overflow-hidden p-0">
-        <div className="min-h-0 flex-1 overflow-auto [scrollbar-gutter:stable]">
+        <div className="min-h-0 flex-1 overflow-auto [scrollbar-gutter:stable] [&_[data-slot=table-container]]:overflow-visible">
           <div className="min-w-max">
           <Table>
             <TableHeader className="sticky top-0 z-10 bg-card">
@@ -229,9 +240,15 @@ export function ApplicationsTable({
                 <TableHead>Applied Post</TableHead>
                 <TableHead>Student Dept</TableHead>
                 <TableHead>Post Dept</TableHead>
-                <TableHead className="text-right">CGPA</TableHead>
-                <TableHead className="text-right">Attendance</TableHead>
-                <TableHead>Status</TableHead>
+                {applicationsLayout ? (
+                  <TableHead className="text-right">Semester</TableHead>
+                ) : (
+                  <>
+                    <TableHead className="text-right">CGPA</TableHead>
+                    <TableHead className="text-right">Attendance</TableHead>
+                  </>
+                )}
+                {!applicationsLayout ? <TableHead>Status</TableHead> : null}
                 <TableHead>Applied</TableHead>
                 <TableHead className="w-12" />
               </TableRow>
@@ -239,11 +256,11 @@ export function ApplicationsTable({
             <TableBody>
               {isLoading ? (
                 Array.from({ length: 6 }).map((_, i) => (
-                  <TableRow key={i}><TableCell colSpan={11}><Skeleton className="h-6 w-full" /></TableCell></TableRow>
+                  <TableRow key={i}><TableCell colSpan={colCount}><Skeleton className="h-6 w-full" /></TableCell></TableRow>
                 ))
               ) : items.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={11} className="p-0">
+                  <TableCell colSpan={colCount} className="p-0">
                     <EmptyState icon={FileText} title="No applications found" description="Adjust filters to see more." />
                   </TableCell>
                 </TableRow>
@@ -262,12 +279,21 @@ export function ApplicationsTable({
                       {app.gender ? <div className="text-xs text-muted-foreground capitalize">{app.gender}</div> : null}
                     </TableCell>
                     <TableCell className="font-mono text-xs text-muted-foreground">{app.enrollmentNumber}</TableCell>
-                    <TableCell className="whitespace-nowrap text-foreground">{app.advertisementTitle || "—"}</TableCell>
-                    <TableCell className="whitespace-nowrap text-muted-foreground">{app.department || "—"}</TableCell>
-                    <TableCell className="whitespace-nowrap text-muted-foreground">{app.postDepartment || "—"}</TableCell>
-                    <TableCell className="text-right tabular-nums">{app.cgpa.toFixed(2)}</TableCell>
-                    <TableCell className="text-right tabular-nums">{app.attendance}%</TableCell>
-                    <TableCell><StatusBadge status={app.status} /></TableCell>
+                    <TableCell className="whitespace-nowrap text-foreground">
+                      <div>{app.advertisementTitle || "—"}</div>
+                      {applicationsLayout ? <StatusBadge status={app.status} className="mt-1" /> : null}
+                    </TableCell>
+                    <TableCell className="whitespace-nowrap text-muted-foreground" title={app.department || undefined}>{shortDept(app.department) || "—"}</TableCell>
+                    <TableCell className="whitespace-nowrap text-muted-foreground" title={app.postDepartment || undefined}>{shortDept(app.postDepartment) || "—"}</TableCell>
+                    {applicationsLayout ? (
+                      <TableCell className="text-right tabular-nums">{app.semester ?? "—"}</TableCell>
+                    ) : (
+                      <>
+                        <TableCell className="text-right tabular-nums">{app.cgpa.toFixed(2)}</TableCell>
+                        <TableCell className="text-right tabular-nums">{app.attendance}%</TableCell>
+                      </>
+                    )}
+                    {!applicationsLayout ? <TableCell><StatusBadge status={app.status} /></TableCell> : null}
                     <TableCell className="text-muted-foreground">{fmtDate(app.appliedDate)}</TableCell>
                     <TableCell onClick={(e) => e.stopPropagation()}>
                       <DropdownMenu>
@@ -289,7 +315,7 @@ export function ApplicationsTable({
                             disabled={app.status !== "Interview Scheduled"}
                             onClick={() => setInterviewTarget(app.id)}
                           >
-                            <CheckCircle2 className="h-4 w-4" /> Complete Interview
+                            <CheckCircle2 className="h-4 w-4" /> Round 1
                           </DropdownMenuItem>
                           <DropdownMenuSeparator />
                           <DropdownMenuItem
@@ -310,36 +336,10 @@ export function ApplicationsTable({
         </div>
       </Card>
 
-      {data && data.totalPages > 1 ? (
-        <div className="shrink-0 flex items-center justify-between gap-4 px-1 py-2">
-          <p className="text-sm text-muted-foreground">
-            {data.total} record{data.total === 1 ? "" : "s"} · Page {data.page} of {data.totalPages}
-          </p>
-          <Pagination className="mx-0 w-auto">
-            <PaginationContent>
-              <PaginationItem>
-                <PaginationPrevious
-                  href="#"
-                  onClick={(e) => {
-                    e.preventDefault();
-                    if (data.page > 1) setPage(data.page - 1);
-                  }}
-                  className={data.page <= 1 ? "pointer-events-none opacity-50" : "cursor-pointer"}
-                />
-              </PaginationItem>
-              <PaginationItem>
-                <PaginationNext
-                  href="#"
-                  onClick={(e) => {
-                    e.preventDefault();
-                    if (data.page < data.totalPages) setPage(data.page + 1);
-                  }}
-                  className={data.page >= data.totalPages ? "pointer-events-none opacity-50" : "cursor-pointer"}
-                />
-              </PaginationItem>
-            </PaginationContent>
-          </Pagination>
-        </div>
+      {data ? (
+        <p className="shrink-0 px-1 text-sm text-muted-foreground">
+          {items.length} record{items.length === 1 ? "" : "s"}
+        </p>
       ) : null}
 
       {/* Single reject (30s undo) */}
@@ -398,7 +398,7 @@ export function ApplicationsTable({
           if (interviewTarget) {
             interviewComplete.mutate(
               { id: interviewTarget, input },
-              { onSuccess: () => { toast.success("Interview marked complete"); setInterviewTarget(null); } },
+              { onSuccess: () => { toast.success("Round 1 complete"); setInterviewTarget(null); } },
             );
           }
         }}

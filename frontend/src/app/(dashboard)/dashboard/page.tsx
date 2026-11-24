@@ -43,7 +43,7 @@ export default function DashboardPage() {
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <MetricCard label="Applications" value={m?.applications ?? 0} icon={FileText} tone="sky" loading={isLoading} />
         <MetricCard label="Interview Scheduled" value={m?.interviewScheduled ?? 0} icon={Calendar} tone="indigo" loading={isLoading} />
-        <MetricCard label="Selected For Training" value={m?.selectedForTraining ?? 0} icon={Star} tone="amber" loading={isLoading} />
+        <MetricCard label="Selected for Round 2" value={m?.selectedForTraining ?? 0} icon={Star} tone="amber" loading={isLoading} />
         <MetricCard label="Training In Progress" value={m?.trainingInProgress ?? 0} icon={Clock} tone="sky" loading={isLoading} />
         <MetricCard label="Training Completed" value={m?.trainingCompleted ?? 0} icon={CheckCircle2} tone="emerald" loading={isLoading} />
         <MetricCard label="Ready To Join" value={m?.readyToJoin ?? 0} icon={UserCheck} tone="emerald" loading={isLoading} />

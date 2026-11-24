@@ -42,6 +42,7 @@ cd backend  && npm run typecheck
 | Training → status projector, Socket.IO events | `backend/src/realtime/changeStream.ts`, `realtime/io.ts` |
 | PDFs (application form, offer letter) | `backend/src/services/documentService.ts`, assets in `backend/src/assets/` |
 | Email provider and templates | `backend/src/email/provider.ts`, `email/mailer.ts`, `email/templates/registry.ts` |
+| Officer-editable mail text (Emails → Templates) | `backend/src/email/templates/editable.ts`, `services/emailTemplateService.ts`, `frontend/src/components/emails/template-editor.tsx` |
 | Status mapping | `backend/src/repositories/mongo/mappers.ts` (`STATUS_FROM_SHARED`) |
 | Joining dialog (Ready To Join form) | `frontend/src/components/applications/joining-dialog.tsx` |
 | Fonts (self-hosted, never Google) | `frontend/src/app/layout.tsx`, `frontend/src/app/fonts/` |

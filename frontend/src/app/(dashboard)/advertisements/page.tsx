@@ -12,13 +12,6 @@ import { StatusBadge } from "@/components/status-badge";
 import { Badge } from "@/components/ui/badge";
 import { EmptyState } from "@/components/empty-state";
 import { ConfirmDialog } from "@/components/confirm-dialog";
-import {
-  Pagination,
-  PaginationContent,
-  PaginationItem,
-  PaginationNext,
-  PaginationPrevious,
-} from "@/components/ui/pagination";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card } from "@/components/ui/card";
@@ -63,7 +56,6 @@ const DEPT_ITEMS: Record<string, string> = {
 
 export default function AdvertisementsPage() {
   const router = useRouter();
-  const [page, setPage] = useState(1);
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState<string>(ALL);
   const [department, setDepartment] = useState<string>(ALL);
@@ -78,8 +70,6 @@ export default function AdvertisementsPage() {
   };
 
   const { data, isLoading } = useAdvertisements({
-    page,
-    limit: 10,
     search: search || undefined,
     status: status === ALL ? undefined : (status as AdvertisementStatus),
     department: department === ALL ? undefined : (department as (typeof DEPARTMENTS)[number]),
@@ -123,12 +113,11 @@ export default function AdvertisementsPage() {
               value={search}
               onChange={(e) => {
                 setSearch(e.target.value);
-                setPage(1);
               }}
               aria-label="Search advertisements"
             />
           </div>
-          <Select items={STATUS_ITEMS} value={status} onValueChange={(v) => { setStatus(v ?? ALL); setPage(1); }}>
+          <Select items={STATUS_ITEMS} value={status} onValueChange={(v) => { setStatus(v ?? ALL); }}>
             <SelectTrigger className="w-full sm:w-44" aria-label="Filter by status">
               <SelectValue />
             </SelectTrigger>
@@ -139,7 +128,7 @@ export default function AdvertisementsPage() {
               ))}
             </SelectContent>
           </Select>
-          <Select items={deptItems} value={department} onValueChange={(v) => { setDepartment(v ?? ALL); setPage(1); }}>
+          <Select items={deptItems} value={department} onValueChange={(v) => { setDepartment(v ?? ALL); }}>
             <SelectTrigger className="w-full sm:w-52" aria-label="Filter by department">
               <SelectValue />
             </SelectTrigger>
@@ -154,7 +143,7 @@ export default function AdvertisementsPage() {
       </Card>
 
       <Card className="overflow-hidden p-0">
-        <div className="max-h-[calc(100vh-22rem)] overflow-auto">
+        <div className="max-h-[calc(100vh-22rem)] overflow-auto [&_[data-slot=table-container]]:overflow-visible">
           <Table>
             <TableHeader className="sticky top-0 z-10 bg-card">
               <TableRow>
@@ -251,36 +240,10 @@ export default function AdvertisementsPage() {
         </div>
       </Card>
 
-      {data && data.totalPages > 1 ? (
-        <div className="flex items-center justify-between gap-4 px-1 py-2">
-          <p className="text-sm text-muted-foreground">
-            {data.total} record{data.total === 1 ? "" : "s"} · Page {data.page} of {data.totalPages}
-          </p>
-          <Pagination className="mx-0 w-auto">
-            <PaginationContent>
-              <PaginationItem>
-                <PaginationPrevious
-                  href="#"
-                  onClick={(e) => {
-                    e.preventDefault();
-                    if (data.page > 1) setPage(data.page - 1);
-                  }}
-                  className={data.page <= 1 ? "pointer-events-none opacity-50" : "cursor-pointer"}
-                />
-              </PaginationItem>
-              <PaginationItem>
-                <PaginationNext
-                  href="#"
-                  onClick={(e) => {
-                    e.preventDefault();
-                    if (data.page < data.totalPages) setPage(data.page + 1);
-                  }}
-                  className={data.page >= data.totalPages ? "pointer-events-none opacity-50" : "cursor-pointer"}
-                />
-              </PaginationItem>
-            </PaginationContent>
-          </Pagination>
-        </div>
+      {data ? (
+        <p className="px-1 text-sm text-muted-foreground">
+          {data.total} record{data.total === 1 ? "" : "s"}
+        </p>
       ) : null}
 
       <ConfirmDialog

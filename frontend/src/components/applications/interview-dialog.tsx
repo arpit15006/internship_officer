@@ -19,7 +19,6 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 
@@ -49,7 +48,7 @@ export function InterviewDialog({
     defaultValues: {
       result: "Pass",
       remarks: "",
-      recommendation: "Highly recommended for training. Demonstrates strong problem solving.",
+      recommendation: "",
       decision: "Select For Training",
       assignedDepartment: "",
     },
@@ -82,54 +81,27 @@ export function InterviewDialog({
         <DialogHeader>
           <DialogTitle>Complete Scheduled Interview</DialogTitle>
           <DialogDescription>
-            Submit the official interview results. The candidate will transition to Selected For Training status.
+            Submit the official interview results. The candidate will transition to Selected for Round 2 status.
           </DialogDescription>
         </DialogHeader>
 
         <form
           id="interview-form"
+          // Result and decision are no longer asked: completing Round 1 always
+          // means "Pass" and "Select For Training".
           onSubmit={handleSubmit((values) =>
-            onConfirm(interviewCompleteSchema.parse(values) as InterviewCompleteInput),
+            onConfirm(
+              interviewCompleteSchema.parse({
+                ...values,
+                result: "Pass",
+                decision: "Select For Training",
+                recommendation: "",
+              }) as InterviewCompleteInput,
+            ),
           )}
           className="space-y-4"
           noValidate
         >
-          <div className="grid grid-cols-2 gap-4">
-            <div className="space-y-1.5">
-              <Label htmlFor="result">Interview Result *</Label>
-              <Input
-                id="result"
-                placeholder="Pass / Qualified"
-                aria-invalid={!!errors.result}
-                {...register("result")}
-              />
-              {errors.result ? <p className="text-xs text-destructive">{errors.result.message}</p> : null}
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="decision">Decision / Outcome *</Label>
-              <Input
-                id="decision"
-                placeholder="Select For Training"
-                aria-invalid={!!errors.decision}
-                {...register("decision")}
-              />
-              {errors.decision ? <p className="text-xs text-destructive">{errors.decision.message}</p> : null}
-            </div>
-          </div>
-
-          <div className="space-y-1.5">
-            <Label htmlFor="recommendation">Officer Recommendation *</Label>
-            <Input
-              id="recommendation"
-              placeholder="Candidate shows excellent command over technical stack..."
-              aria-invalid={!!errors.recommendation}
-              {...register("recommendation")}
-            />
-            {errors.recommendation ? (
-              <p className="text-xs text-destructive">{errors.recommendation.message}</p>
-            ) : null}
-          </div>
-
           <div className="space-y-1.5">
             <Label>Send to Training Department *</Label>
             <p className="text-xs text-muted-foreground">
@@ -185,7 +157,7 @@ export function InterviewDialog({
             className="cursor-pointer"
             disabled={loading}
           >
-            {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : "Submit Results"}
+            {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : "Send for Training"}
           </Button>
         </DialogFooter>
       </DialogContent>

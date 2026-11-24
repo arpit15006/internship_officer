@@ -115,7 +115,7 @@ export function infoTable(rows: Array<[string, unknown]>): string {
   return `<table role="presentation" cellpadding="0" cellspacing="0" style="margin:4px 0 18px;border-collapse:collapse;">${cells}</table>`;
 }
 
-function callout(html: string, tone: 'accent' | 'success' | 'warn' = 'accent'): string {
+export function callout(html: string, tone: 'accent' | 'success' | 'warn' = 'accent'): string {
   const bg = tone === 'success' ? '#ecfdf5' : tone === 'warn' ? '#fff7ed' : '#eef2ff';
   const bd = tone === 'success' ? '#a7f3d0' : tone === 'warn' ? '#fed7aa' : '#c7d2fe';
   return `<div style="margin:0 0 18px;padding:14px 16px;background:${bg};border:1px solid ${bd};border-radius:10px;font-size:14px;line-height:1.6;">${html}</div>`;
@@ -126,7 +126,7 @@ export function button(label: string, url?: string): string {
   return `<div style="margin:6px 0 18px;"><a href="${esc(url)}" style="display:inline-block;background:${ACCENT};color:#ffffff;text-decoration:none;font-size:14px;font-weight:600;padding:11px 22px;border-radius:9px;">${esc(label)}</a></div>`;
 }
 
-const stripTags = (html: string): string =>
+export const stripTags = (html: string): string =>
   html
     .replace(/<style[\s\S]*?<\/style>/gi, '')
     .replace(/<[^>]+>/g, '')
@@ -302,11 +302,11 @@ export const LIFECYCLE_TEMPLATES: Record<string, Builder> = {
   }),
 
   selected_for_training: (d) => ({
-    subject: `Selected for training — ${d.role || 'Internship'}`,
+    subject: `Selected for Round 2 — ${d.role || 'Internship'}`,
     body:
       greeting(d) +
-      callout(`Congratulations! You have been <strong>selected for training</strong>.`, 'success') +
-      p(`Based on your performance, you have been selected to proceed to the training phase${d.company ? ` with <strong>${esc(d.company)}</strong>` : ''}.`) +
+      callout(`Congratulations! You have cleared Round 1 and been <strong>selected for Round 2</strong>.`, 'success') +
+      p(`Based on your performance, you have been selected to proceed to Round 2, the training phase${d.company ? ` with <strong>${esc(d.company)}</strong>` : ''}.`) +
       infoTable([
         ['Position', d.role],
         ['Company', d.company],

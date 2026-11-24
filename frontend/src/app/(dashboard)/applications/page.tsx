@@ -9,7 +9,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 function ApplicationsContent() {
   const sp = useSearchParams();
   const advertisementId = sp.get("advertisementId") ?? undefined;
-  return <ApplicationsTable fixed={advertisementId ? { advertisementId } : undefined} />;
+  return <ApplicationsTable applicationsLayout fixed={advertisementId ? { advertisementId } : undefined} />;
 }
 
 export default function ApplicationsPage() {

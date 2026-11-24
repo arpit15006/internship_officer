@@ -55,6 +55,19 @@ export const APPLICATION_STATUSES = [
 ] as const;
 export type ApplicationStatus = (typeof APPLICATION_STATUSES)[number];
 
+/**
+ * What users see for a status, where it differs from the stored value. The
+ * stored value never changes — the other portals match on it — only the label.
+ * "Selected For Training" reads "Selected for Round 2": the interview is
+ * Round 1, department training is Round 2.
+ */
+export const APPLICATION_STATUS_LABELS: Partial<Record<string, string>> = {
+  [APPLICATION_STATUS.SELECTED_FOR_TRAINING]: 'Selected for Round 2',
+};
+export function applicationStatusLabel(status: string): string {
+  return APPLICATION_STATUS_LABELS[status] ?? status;
+}
+
 // ---------------------------------------------------------------------------
 // Rejection reasons (mandatory, stored permanently)
 // ---------------------------------------------------------------------------
@@ -114,7 +127,7 @@ export const EMAIL_TEMPLATE_LABELS: Record<EmailTemplate, string> = {
   new_application: 'New Application Alert',
   interview_scheduled: 'Interview Scheduled Email',
   interview_reminder: 'Interview Reminder Email',
-  selected_for_training: 'Selected For Training Email',
+  selected_for_training: 'Selected for Round 2 Email',
   training_started: 'Training Started Email',
   training_updated: 'Training Updated Email',
   training_completed: 'Training Completed Email',
@@ -161,6 +174,8 @@ export const AUDIT_ACTIONS = [
   'APPLICATION_TERMINATED',
   'APPLICATION_REJECTED_BY_DEPARTMENT',
   'APPLICATION_INTERNSHIP_COMPLETED',
+  'EMAIL_TEMPLATE_UPDATED',
+  'EMAIL_TEMPLATE_RESET',
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 

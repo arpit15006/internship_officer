@@ -17,7 +17,6 @@ import { sanitizeText } from '../utils/sanitize';
 import { AppError, NotFoundError } from '../utils/errors';
 import { recordAudit } from './auditService';
 import { notify } from './notificationService';
-import { autoNotifyStudent } from './emailService';
 import { sendTemplateEmail } from '../email/mailer';
 import { renderOfferLetter } from './documentService';
 import { logger } from '../config/logger';
@@ -197,7 +196,20 @@ export async function rejectApplication(
     link: `/applications/${id}`,
   });
 
-  if (input.notifyStudent) await autoNotifyStudent(actor, updated, 'rejection');
+  if (input.notifyStudent) {
+    void sendTemplateEmail({
+      to: updated.email,
+      toName: updated.studentName,
+      template: 'rejection',
+      applicationId: id,
+      actor,
+      data: {
+        name: updated.studentName,
+        role: updated.advertisementTitle,
+        department: updated.postDepartment || updated.department,
+      },
+    });
+  }
 
   return updated;
 }
@@ -251,8 +263,8 @@ export async function completeInterview(
 
   const entry = timelineEntry(
     'selected_for_training',
-    'Selected For Training',
-    `Interview Completed. Decision: ${input.decision}.`,
+    'Selected for Round 2',
+    'Round 1 Complete.',
     actor.userId,
     actor.role,
     interviewResult.remarks,
@@ -279,8 +291,8 @@ export async function completeInterview(
   });
 
   await notify({
-    title: 'Interview Completed',
-    message: `${updated.studentName} selected for training.`,
+    title: 'Round 1 Complete',
+    message: `${updated.studentName} selected for Round 2.`,
     type: 'interview_completed',
     entityId: id,
     link: `/applications/${id}`,
@@ -296,7 +308,7 @@ export async function completeInterview(
     data: {
       name: updated.studentName,
       role: updated.advertisementTitle,
-      department: updated.department,
+      department: assignedDepartment,
     },
   });
 
@@ -548,6 +560,7 @@ export async function terminateApplication(
       department: dept ?? updated.department,
       terminatedBy: 'Internship Cell',
       reason,
+      studentName: updated.studentName,
     },
   });
   void sendTemplateEmail({
@@ -562,6 +575,7 @@ export async function terminateApplication(
       department: dept ?? updated.department,
       terminatedBy: 'Internship Cell',
       reason,
+      studentName: updated.studentName,
     },
   });
   if (db && dept) {
@@ -583,6 +597,7 @@ export async function terminateApplication(
           department: dept,
           terminatedBy: 'Internship Cell',
           reason,
+          studentName: updated.studentName,
         },
       });
     }
@@ -663,7 +678,7 @@ export async function completeInternship(
   void sendTemplateEmail({
     to: updated.email,
     toName: updated.studentName,
-    template: 'internship_completed' as never,
+    template: 'internship_completed',
     applicationId: id,
     actor,
     data: {
@@ -672,6 +687,7 @@ export async function completeInternship(
       department: dept ?? updated.department,
       completedBy: 'Internship Cell',
       remarks,
+      studentName: updated.studentName,
     },
   });
   if (db && dept) {
@@ -684,11 +700,12 @@ export async function completeInternship(
       void sendTemplateEmail({
         to: coord.email,
         toName: coord.name ?? 'Coordinator',
-        template: 'internship_completed' as never,
+        template: 'internship_completed',
         applicationId: id,
         actor,
         data: {
-          name: updated.studentName,
+          name: coord.name ?? 'Coordinator',
+          studentName: updated.studentName,
           role: updated.advertisementTitle,
           department: dept,
           completedBy: 'Internship Cell',
