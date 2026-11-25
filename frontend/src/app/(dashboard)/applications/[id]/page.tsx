@@ -444,7 +444,6 @@ export default function ApplicationDetailPage({
       <InterviewDialog
         open={interviewOpen}
         onOpenChange={setInterviewOpen}
-        advertisementId={app.advertisementId}
         loading={interviewComplete.isPending}
         onConfirm={(input) =>
           interviewComplete.mutate(

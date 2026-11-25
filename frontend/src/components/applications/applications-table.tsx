@@ -3,13 +3,13 @@
 import { useState } from "react";
 import { useDepartments } from "@/lib/queries/misc";
 import { useRouter } from "next/navigation";
-import { Search, MoreHorizontal, Star, X, CheckCircle2, FileText } from "lucide-react";
+import { Search, MoreHorizontal, Star, X, CheckCircle2, FileText, RotateCcw } from "lucide-react";
 import { toast } from "sonner";
 import {
-  APPLICATION_STATUS,
   APPLICATION_STATUSES,
   applicationStatusLabel,
   DEPARTMENTS,
+  type Application,
   type ApplicationQuery,
   type ApplicationStatus,
 } from "@icmp/shared";
@@ -52,7 +52,10 @@ import {
   useBulkShortlist,
   useShortlist,
   useInterviewComplete,
+  useUndoReject,
+  useBulkUndoReject,
 } from "@/lib/queries/applications";
+import { ConfirmDialog } from "@/components/confirm-dialog";
 import { useRejectWithUndo } from "@/lib/use-reject-with-undo";
 import { fmtDate, shortDept } from "@/lib/format";
 
@@ -63,22 +66,84 @@ const DEPT_ITEMS: Record<string, string> = {
   ...Object.fromEntries(DEPARTMENTS.map((d) => [d, d])),
 };
 
+/** Extra columns a stage page can add after the four compact ones. */
+export type ExtraColumn = "interviewDate" | "trainingStart" | "status" | "joinedDate" | "rejectedDate" | "rejectedBy";
+
+/** Closed by a rejection or termination: these can be undone, not rejected again. */
+const UNDOABLE = new Set(["Rejected", "Rejected by Department", "Terminated"]);
+/** Finished for good: no action applies. */
+const CLOSED = new Set([...UNDOABLE, "Internship Completed"]);
+const canShortlist = (a: Application) => a.status === "Applied";
+const canRound1 = (a: Application) => a.status === "Interview Scheduled";
+const canUndo = (a: Application) => UNDOABLE.has(a.status);
+const canReject = (a: Application) => !CLOSED.has(a.status);
+
+/** When the application last entered `status`, from its timeline. */
+function enteredAt(app: Application, status: string): string | null {
+  const hits = (app.timeline ?? []).filter((e) => e.currentStatus === status);
+  return hits.length ? hits[hits.length - 1].at : null;
+}
+
+/** Who closed it: the Internship Cell, or the placement department. */
+function rejectedBy(app: Application): string {
+  if (app.status === "Rejected by Department") return `Department · ${shortDept(app.assignedDepartment) || "—"}`;
+  if (app.status === "Terminated") {
+    const entry = [...(app.timeline ?? [])].reverse().find((e) => e.currentStatus === "Terminated");
+    return entry?.role === "coordinator" ? `Department · ${shortDept(app.assignedDepartment) || "—"}` : "Internship Cell";
+  }
+  return "Internship Cell";
+}
+
+const EXTRA_COLUMNS: Record<ExtraColumn, { label: string; cell: (app: Application) => React.ReactNode }> = {
+  interviewDate: {
+    label: "Interview",
+    cell: (a) =>
+      a.interviewDetails?.date ? (
+        <div>
+          <div>{fmtDate(a.interviewDetails.date)}</div>
+          {a.interviewDetails.time ? <div className="text-xs text-muted-foreground">{a.interviewDetails.time}</div> : null}
+        </div>
+      ) : "—",
+  },
+  trainingStart: {
+    label: "Training Start",
+    cell: (a) => (a.trainingRecord?.startDate ? fmtDate(a.trainingRecord.startDate) : <span className="text-muted-foreground">Not started</span>),
+  },
+  status: { label: "Status", cell: (a) => <StatusBadge status={a.status} /> },
+  joinedDate: { label: "Joined On", cell: (a) => fmtDate(enteredAt(a, "Joined")) },
+  rejectedDate: {
+    label: "Rejected On",
+    cell: (a) => fmtDate(a.status === "Rejected" ? a.rejection?.rejectedAt ?? enteredAt(a, a.status) : enteredAt(a, a.status)),
+  },
+  rejectedBy: { label: "Rejected By", cell: (a) => rejectedBy(a) },
+};
+
 export function ApplicationsTable({
   fixed,
   title,
-  applicationsLayout = false,
+  layout = "full",
+  statuses,
+  extraColumns = [],
 }: {
   /** Locked filters (e.g. status=Shortlisted for the Shortlisted page). */
   fixed?: Partial<ApplicationQuery>;
   title?: string;
   /**
-   * The Applications page layout:
-   * - Semester in place of CGPA and Attendance, and no Min CGPA filter;
-   * - the status sits under the applied post instead of in its own column;
-   * - shortlisted (Interview Scheduled) applications are left out: they are
-   *   on the Shortlisted page, which keeps the full columns.
+   * Which columns to show:
+   * - "applications": the Applications page. Semester, CGPA and Attendance;
+   *   no Post Dept and no status (every row there is Applied); no Min CGPA filter;
+   * - "compact": the stage pages (Shortlisted, Training, Joined, Rejection).
+   *   Only student, enrollment, applied post and post department;
+   * - "full": every column.
    */
-  applicationsLayout?: boolean;
+  layout?: "full" | "applications" | "compact";
+  /**
+   * Only applications in these statuses (Applications, Training, Joined,
+   * Rejection pages). The status filter then offers just these.
+   */
+  statuses?: ApplicationStatus[];
+  /** Stage-specific columns shown after Post Dept (e.g. interview date on Shortlisted). */
+  extraColumns?: ExtraColumn[];
 }) {
   const router = useRouter();
   const [search, setSearch] = useState("");
@@ -97,23 +162,39 @@ export function ApplicationsTable({
   const [bulkReject, setBulkReject] = useState(false);
   const [shortlistTarget, setShortlistTarget] = useState<string | null>(null);
   const [interviewTarget, setInterviewTarget] = useState<string | null>(null);
+  const [undoTarget, setUndoTarget] = useState<Application | null>(null);
+  const undoReject = useUndoReject();
+  const bulkUndo = useBulkUndoReject();
+  const [bulkUndoOpen, setBulkUndoOpen] = useState(false);
 
   const query: Partial<ApplicationQuery> = {
     search: search || undefined,
     status: status === ALL ? undefined : (status as ApplicationStatus),
     department: department === ALL ? undefined : (department as (typeof DEPARTMENTS)[number]),
     gender: gender === ALL ? undefined : gender,
-    cgpaMin: !applicationsLayout && cgpaMin ? Number(cgpaMin) : undefined,
+    cgpaMin: layout === "full" && cgpaMin ? Number(cgpaMin) : undefined,
     dateFrom: dateFrom || undefined,
     dateTo: dateTo || undefined,
     ...fixed,
   };
   // Every match in one scrolling list: no pages.
   const { data, isLoading } = useAllApplications(query);
-  const colCount = applicationsLayout ? 9 : 11;
-  const statusOptions = applicationsLayout
-    ? APPLICATION_STATUSES.filter((st) => st !== APPLICATION_STATUS.INTERVIEW_SCHEDULED)
-    : APPLICATION_STATUSES;
+  const isApps = layout === "applications";
+  const isCompact = layout === "compact";
+  const isFull = layout === "full";
+  // checkbox + student + enrollment + post + post dept + actions, plus the optional ones
+  const showPostDept = !isApps;
+  const showScores = isFull || isApps; // CGPA + Attendance
+  // checkbox + student + enrollment + post + actions, plus the optional ones
+  const colCount =
+    5 +
+    (isCompact ? 0 : 2) + // student dept, applied
+    (showPostDept ? 1 : 0) +
+    (isApps ? 1 : 0) + // semester
+    (showScores ? 2 : 0) +
+    (isFull ? 1 : 0) + // status
+    extraColumns.length;
+  const statusOptions: readonly ApplicationStatus[] = statuses ?? APPLICATION_STATUSES;
   const statusItems: Record<string, string> = {
     [ALL]: "All statuses",
     ...Object.fromEntries(statusOptions.map((st) => [st, applicationStatusLabel(st)])),
@@ -125,9 +206,7 @@ export function ApplicationsTable({
   const bulkRejectM = useBulkReject();
   const { rejectWithUndo } = useRejectWithUndo();
 
-  const items = (data?.items ?? []).filter(
-    (a) => !(applicationsLayout && a.status === APPLICATION_STATUS.INTERVIEW_SCHEDULED),
-  );
+  const items = (data?.items ?? []).filter((a) => !statuses || statuses.includes(a.status));
   const allSelected = items.length > 0 && items.every((a) => selected.has(a.id));
 
   const toggleAll = () => {
@@ -144,6 +223,11 @@ export function ApplicationsTable({
     });
 
   const selectedIds = [...selected];
+  // Bulk buttons act only on the selected rows they apply to.
+  const selectedApps = items.filter((a) => selected.has(a.id));
+  const shortlistIds = selectedApps.filter(canShortlist).map((a) => a.id);
+  const rejectIds = selectedApps.filter(canReject).map((a) => a.id);
+  const undoIds = selectedApps.filter(canUndo).map((a) => a.id);
 
   return (
     <div className="flex h-[calc(100vh-12rem)] flex-col gap-4">
@@ -159,7 +243,7 @@ export function ApplicationsTable({
               aria-label="Search applications"
             />
           </div>
-          {!fixed?.status ? (
+          {!fixed?.status && statusOptions.length > 1 ? (
             <Select items={statusItems} value={status} onValueChange={(v) => { setStatus(v ?? ALL); }}>
               <SelectTrigger className="w-32 shrink-0" aria-label="Filter by status"><SelectValue /></SelectTrigger>
               <SelectContent className="w-60 max-w-[92vw]">
@@ -184,7 +268,7 @@ export function ApplicationsTable({
               <SelectItem value="other">Other</SelectItem>
             </SelectContent>
           </Select>
-          {!applicationsLayout ? (
+          {isFull ? (
             <Input
               type="number" step="0.1" min={0} max={10}
               placeholder="Min CGPA"
@@ -209,19 +293,28 @@ export function ApplicationsTable({
         <div className="flex shrink-0 flex-wrap items-center gap-2 rounded-[var(--radius)] border border-border bg-accent/40 px-4 py-2.5">
           <span className="text-sm font-medium">{selectedIds.length} selected</span>
           <div className="ml-auto flex gap-2">
-            <Button
-              size="sm" variant="outline" className="cursor-pointer"
-              onClick={() =>
-                bulkShortlist.mutate(selectedIds, {
-                  onSuccess: (r) => { toast.success(`${r.updated} shortlisted`); setSelected(new Set()); },
-                })
-              }
-            >
-              <Star className="h-4 w-4" /> Shortlist
-            </Button>
-            <Button size="sm" variant="outline" className="cursor-pointer text-destructive" onClick={() => setBulkReject(true)}>
-              <X className="h-4 w-4" /> Reject
-            </Button>
+            {shortlistIds.length ? (
+              <Button
+                size="sm" variant="outline" className="cursor-pointer"
+                onClick={() =>
+                  bulkShortlist.mutate(shortlistIds, {
+                    onSuccess: (r) => { toast.success(`${r.updated} shortlisted`); setSelected(new Set()); },
+                  })
+                }
+              >
+                <Star className="h-4 w-4" /> Shortlist{shortlistIds.length < selectedIds.length ? ` (${shortlistIds.length})` : ""}
+              </Button>
+            ) : null}
+            {undoIds.length ? (
+              <Button size="sm" variant="outline" className="cursor-pointer" onClick={() => setBulkUndoOpen(true)}>
+                <RotateCcw className="h-4 w-4" /> Undo rejection{undoIds.length < selectedIds.length ? ` (${undoIds.length})` : ""}
+              </Button>
+            ) : null}
+            {rejectIds.length ? (
+              <Button size="sm" variant="outline" className="cursor-pointer text-destructive" onClick={() => setBulkReject(true)}>
+                <X className="h-4 w-4" /> Reject{rejectIds.length < selectedIds.length ? ` (${rejectIds.length})` : ""}
+              </Button>
+            ) : null}
           </div>
         </div>
       ) : null}
@@ -238,18 +331,18 @@ export function ApplicationsTable({
                 <TableHead>Student</TableHead>
                 <TableHead>Enrollment</TableHead>
                 <TableHead>Applied Post</TableHead>
-                <TableHead>Student Dept</TableHead>
-                <TableHead>Post Dept</TableHead>
-                {applicationsLayout ? (
-                  <TableHead className="text-right">Semester</TableHead>
-                ) : (
+                {!isCompact ? <TableHead>Student Dept</TableHead> : null}
+                {showPostDept ? <TableHead>Post Dept</TableHead> : null}
+                {isApps ? <TableHead className="text-right">Semester</TableHead> : null}
+                {showScores ? (
                   <>
                     <TableHead className="text-right">CGPA</TableHead>
                     <TableHead className="text-right">Attendance</TableHead>
                   </>
-                )}
-                {!applicationsLayout ? <TableHead>Status</TableHead> : null}
-                <TableHead>Applied</TableHead>
+                ) : null}
+                {isFull ? <TableHead>Status</TableHead> : null}
+                {extraColumns.map((c) => <TableHead key={c} className="whitespace-nowrap">{EXTRA_COLUMNS[c].label}</TableHead>)}
+                {!isCompact ? <TableHead>Applied</TableHead> : null}
                 <TableHead className="w-12" />
               </TableRow>
             </TableHeader>
@@ -276,25 +369,30 @@ export function ApplicationsTable({
                     </TableCell>
                     <TableCell>
                       <div className="font-medium text-foreground">{app.studentName}</div>
-                      {app.gender ? <div className="text-xs text-muted-foreground capitalize">{app.gender}</div> : null}
+                      {!isCompact && app.gender ? <div className="text-xs text-muted-foreground capitalize">{app.gender}</div> : null}
                     </TableCell>
                     <TableCell className="font-mono text-xs text-muted-foreground">{app.enrollmentNumber}</TableCell>
                     <TableCell className="whitespace-nowrap text-foreground">
                       <div>{app.advertisementTitle || "—"}</div>
-                      {applicationsLayout ? <StatusBadge status={app.status} className="mt-1" /> : null}
                     </TableCell>
-                    <TableCell className="whitespace-nowrap text-muted-foreground" title={app.department || undefined}>{shortDept(app.department) || "—"}</TableCell>
-                    <TableCell className="whitespace-nowrap text-muted-foreground" title={app.postDepartment || undefined}>{shortDept(app.postDepartment) || "—"}</TableCell>
-                    {applicationsLayout ? (
-                      <TableCell className="text-right tabular-nums">{app.semester ?? "—"}</TableCell>
-                    ) : (
+                    {!isCompact ? (
+                      <TableCell className="whitespace-nowrap text-muted-foreground" title={app.department || undefined}>{shortDept(app.department) || "—"}</TableCell>
+                    ) : null}
+                    {showPostDept ? (
+                      <TableCell className="whitespace-nowrap text-muted-foreground" title={app.postDepartment || undefined}>{shortDept(app.postDepartment) || "—"}</TableCell>
+                    ) : null}
+                    {isApps ? <TableCell className="text-right tabular-nums">{app.semester ?? "—"}</TableCell> : null}
+                    {showScores ? (
                       <>
                         <TableCell className="text-right tabular-nums">{app.cgpa.toFixed(2)}</TableCell>
                         <TableCell className="text-right tabular-nums">{app.attendance}%</TableCell>
                       </>
-                    )}
-                    {!applicationsLayout ? <TableCell><StatusBadge status={app.status} /></TableCell> : null}
-                    <TableCell className="text-muted-foreground">{fmtDate(app.appliedDate)}</TableCell>
+                    ) : null}
+                    {isFull ? <TableCell><StatusBadge status={app.status} /></TableCell> : null}
+                    {extraColumns.map((c) => (
+                      <TableCell key={c} className="whitespace-nowrap">{EXTRA_COLUMNS[c].cell(app)}</TableCell>
+                    ))}
+                    {!isCompact ? <TableCell className="text-muted-foreground">{fmtDate(app.appliedDate)}</TableCell> : null}
                     <TableCell onClick={(e) => e.stopPropagation()}>
                       <DropdownMenu>
                         <DropdownMenuTrigger asChild>
@@ -302,28 +400,37 @@ export function ApplicationsTable({
                             <MoreHorizontal className="h-4 w-4" />
                           </Button>
                         </DropdownMenuTrigger>
+                        {/* Only the actions that apply to this application's stage. */}
                         <DropdownMenuContent align="end">
-                           <DropdownMenuItem
-                            className="cursor-pointer"
-                            disabled={app.status !== "Applied"}
-                            onClick={() => setShortlistTarget(app.id)}
-                          >
-                            <Star className="h-4 w-4" /> Shortlist
-                          </DropdownMenuItem>
-                          <DropdownMenuItem
-                            className="cursor-pointer"
-                            disabled={app.status !== "Interview Scheduled"}
-                            onClick={() => setInterviewTarget(app.id)}
-                          >
-                            <CheckCircle2 className="h-4 w-4" /> Round 1
-                          </DropdownMenuItem>
-                          <DropdownMenuSeparator />
-                          <DropdownMenuItem
-                            className="cursor-pointer text-destructive focus:text-destructive"
-                            onClick={() => setRejectTarget({ id: app.id, name: app.studentName })}
-                          >
-                            <X className="h-4 w-4" /> Reject
-                          </DropdownMenuItem>
+                          {canShortlist(app) ? (
+                            <DropdownMenuItem className="cursor-pointer" onClick={() => setShortlistTarget(app.id)}>
+                              <Star className="h-4 w-4" /> Shortlist
+                            </DropdownMenuItem>
+                          ) : null}
+                          {canRound1(app) ? (
+                            <DropdownMenuItem className="cursor-pointer" onClick={() => setInterviewTarget(app.id)}>
+                              <CheckCircle2 className="h-4 w-4" /> Round 1
+                            </DropdownMenuItem>
+                          ) : null}
+                          {canUndo(app) ? (
+                            <DropdownMenuItem className="cursor-pointer" onClick={() => setUndoTarget(app)}>
+                              <RotateCcw className="h-4 w-4" /> Undo rejection
+                            </DropdownMenuItem>
+                          ) : null}
+                          {canReject(app) ? (
+                            <>
+                              {canShortlist(app) || canRound1(app) ? <DropdownMenuSeparator /> : null}
+                              <DropdownMenuItem
+                                className="cursor-pointer text-destructive focus:text-destructive"
+                                onClick={() => setRejectTarget({ id: app.id, name: app.studentName })}
+                              >
+                                <X className="h-4 w-4" /> Reject
+                              </DropdownMenuItem>
+                            </>
+                          ) : null}
+                          {!canShortlist(app) && !canRound1(app) && !canUndo(app) && !canReject(app) ? (
+                            <DropdownMenuItem disabled>No actions at this stage</DropdownMenuItem>
+                          ) : null}
                         </DropdownMenuContent>
                       </DropdownMenu>
                     </TableCell>
@@ -342,6 +449,55 @@ export function ApplicationsTable({
         </p>
       ) : null}
 
+      {/* Bulk undo: every selected rejected / terminated application back to Shortlisted */}
+      <ConfirmDialog
+        open={bulkUndoOpen}
+        onOpenChange={setBulkUndoOpen}
+        title={`Undo rejection for ${undoIds.length} application${undoIds.length === 1 ? "" : "s"}?`}
+        description="Each goes back to Shortlisted with its earlier interview date, if it had one. Department rejections and terminations restart from Round 1. The students are not notified."
+        confirmLabel="Undo rejection"
+        loading={bulkUndo.isPending}
+        onConfirm={() =>
+          bulkUndo.mutate(undoIds, {
+            onSuccess: (r) => {
+              toast.success(`${r.updated} moved back to Shortlisted`);
+              setSelected(new Set());
+              setBulkUndoOpen(false);
+            },
+            onError: (e) => toast.error(e instanceof Error ? e.message : "Could not undo"),
+          })
+        }
+      />
+
+      {/* Undo a committed rejection: back to Shortlisted */}
+      <ConfirmDialog
+        open={!!undoTarget}
+        onOpenChange={(o) => !o && setUndoTarget(null)}
+        title={`Undo rejection for ${undoTarget?.studentName ?? "this student"}?`}
+        description={
+          (undoTarget?.interviewDetails?.date
+            ? `They go back to Shortlisted with the earlier interview on ${fmtDate(undoTarget.interviewDetails.date)}${undoTarget.interviewDetails.time ? ` at ${undoTarget.interviewDetails.time}` : ""}.`
+            : "They go back to Shortlisted without an interview date (none was scheduled before they were rejected).") +
+          (undoTarget && undoTarget.status !== "Rejected"
+            ? " Round 1 and the department training start again from there."
+            : " Round 1 can be done from there.") +
+          " The student is not notified."
+        }
+        confirmLabel="Undo rejection"
+        loading={undoReject.isPending}
+        onConfirm={() => {
+          if (!undoTarget) return;
+          const name = undoTarget.studentName;
+          undoReject.mutate(undoTarget.id, {
+            onSuccess: () => {
+              toast.success(`${name} is back in Shortlisted`);
+              setUndoTarget(null);
+            },
+            onError: (e) => toast.error(e instanceof Error ? e.message : "Could not undo"),
+          });
+        }}
+      />
+
       {/* Single reject (30s undo) */}
       <RejectDialog
         open={!!rejectTarget}
@@ -358,11 +514,11 @@ export function ApplicationsTable({
       <RejectDialog
         open={bulkReject}
         onOpenChange={setBulkReject}
-        count={selectedIds.length}
+        count={rejectIds.length}
         loading={bulkRejectM.isPending}
         onConfirm={(input) =>
           bulkRejectM.mutate(
-            { ids: selectedIds, input },
+            { ids: rejectIds, input },
             {
               onSuccess: (r) => {
                 toast.success(`${r.updated} rejected`);
@@ -392,7 +548,6 @@ export function ApplicationsTable({
       <InterviewDialog
         open={!!interviewTarget}
         onOpenChange={(o) => !o && setInterviewTarget(null)}
-        advertisementId={items.find((a) => a.id === interviewTarget)?.advertisementId}
         loading={interviewComplete.isPending}
         onConfirm={(input) => {
           if (interviewTarget) {

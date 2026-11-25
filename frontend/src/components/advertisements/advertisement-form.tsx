@@ -8,7 +8,6 @@ import { toast } from "sonner";
 import { z } from "zod";
 import {
   ADVERTISEMENT_STATUSES,
-  DEPARTMENTS,
   createAdvertisementSchema,
   isoDate,
   type Advertisement,
@@ -40,7 +39,6 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { ApiError } from "@/lib/api";
-import { useDepartments } from "@/lib/queries/misc";
 
 const DRAFT_KEY = "icmp:ad-draft";
 
@@ -63,10 +61,8 @@ export function AdvertisementForm({
   const firstLoad = useRef(true);
   const schema = mode === "edit" ? editAdvertisementSchema : createAdvertisementSchema;
 
-  // Departments come from the Admin-owned collection (dynamic), falling back to
-  // the static list only if the API returns nothing.
-  const { data: departmentsData } = useDepartments();
-
+  // No placement department on the ad (Nov 2026): the Internship Cell picks the
+  // student's department at Round 1. Older ads keep theirs as stored values.
   const baseDefaults: AdFormValues = {
     department: initial?.department ?? "",
     placementDepartments:
@@ -122,16 +118,6 @@ export function AdvertisementForm({
     resolver: zodResolver(schema) as never,
     defaultValues: initialValues,
   });
-
-  // Placement options: the 78 Admin-owned administrative departments — where
-  // the internship actually happens. Multi-select; TEC later routes each
-  // selected student to ONE of these after the interview.
-  const fetchedDepts = (departmentsData ?? []).map((d) => d.name).filter(Boolean);
-  const placementOptions = fetchedDepts.length ? fetchedDepts : [...DEPARTMENTS];
-  const [placementSearch, setPlacementSearch] = useState("");
-  const visiblePlacements = placementSearch.trim()
-    ? placementOptions.filter((d) => d.toLowerCase().includes(placementSearch.trim().toLowerCase()))
-    : placementOptions;
 
   // Notify once when a draft was restored (the values were already merged into
   // the form's initial state above — no reset() needed).
@@ -207,55 +193,6 @@ export function AdvertisementForm({
             <Label htmlFor="title">Internship Title *</Label>
             <Input id="title" placeholder="Frontend Intern" aria-invalid={!!errors.title} {...register("title")} />
             <FieldError msg={errors.title?.message} />
-          </div>
-
-          <div className="space-y-1.5 sm:col-span-2">
-            <Label>Placement Departments *</Label>
-            <p className="text-xs text-muted-foreground">
-              Where the internship/training will happen — select one or more. After the interview, each
-              selected student is routed to ONE of these.
-            </p>
-            <Controller
-              control={control}
-              name="placementDepartments"
-              render={({ field }) => {
-                const selected: string[] = field.value ?? [];
-                return (
-                  <div className="rounded-lg border border-border p-3 space-y-2">
-                    <Input
-                      value={placementSearch}
-                      onChange={(e) => setPlacementSearch(e.target.value)}
-                      placeholder="Search departments…"
-                      className="h-8 text-sm"
-                    />
-                    <div className="max-h-44 overflow-y-auto space-y-0.5 pr-1">
-                      {visiblePlacements.map((d) => (
-                        <label key={d} className="flex cursor-pointer items-center gap-2 rounded px-1 py-1 text-sm hover:bg-muted/60">
-                          <input
-                            type="checkbox"
-                            checked={selected.includes(d)}
-                            onChange={(e) =>
-                              field.onChange(
-                                e.target.checked ? [...selected, d] : selected.filter((x) => x !== d),
-                              )
-                            }
-                            className="h-4 w-4 cursor-pointer accent-primary"
-                          />
-                          {d}
-                        </label>
-                      ))}
-                      {visiblePlacements.length === 0 ? (
-                        <p className="px-2 py-3 text-center text-xs text-muted-foreground">No matches.</p>
-                      ) : null}
-                    </div>
-                    <p className="text-xs text-muted-foreground">
-                      {selected.length ? `Selected: ${selected.join(", ")}` : "None selected yet"}
-                    </p>
-                  </div>
-                );
-              }}
-            />
-            <FieldError msg={(errors.placementDepartments as { message?: string } | undefined)?.message} />
           </div>
 
           <div className="space-y-1.5">

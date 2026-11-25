@@ -1,12 +1,13 @@
 "use client";
 
-import { useEffect } from "react";
+import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Loader2 } from "lucide-react";
+import { Check, ChevronsUpDown, Loader2 } from "lucide-react";
 import { z } from "zod";
 import { interviewCompleteSchema, type InterviewCompleteInput } from "@icmp/shared";
-import { useAdvertisement } from "@/lib/queries/advertisements";
+import { useDepartments } from "@/lib/queries/misc";
+import { cn } from "@/lib/utils";
 
 type InterviewFormValues = z.input<typeof interviewCompleteSchema>;
 
@@ -21,20 +22,19 @@ import {
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 
 export function InterviewDialog({
   open,
   onOpenChange,
   loading,
   onConfirm,
-  advertisementId,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   loading?: boolean;
   onConfirm: (input: InterviewCompleteInput) => void;
-  /** The application's ad — its placementDepartments drive the routing radio. */
-  advertisementId?: string;
 }) {
   const {
     register,
@@ -54,20 +54,14 @@ export function InterviewDialog({
     },
   });
 
-  // The ad's placement departments — the student is routed to exactly ONE.
-  const { data: ad } = useAdvertisement(open ? advertisementId : undefined);
-  const deptOptions = ad?.placementDepartments?.length
-    ? ad.placementDepartments
-    : ad?.department
-      ? [ad.department]
-      : [];
-  // Single placement department → preselect it.
-  useEffect(() => {
-    if (open && deptOptions.length === 1 && watch("assignedDepartment") !== deptOptions[0]) {
-      setValue("assignedDepartment", deptOptions[0], { shouldValidate: false });
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, deptOptions.join("|")]);
+  // Every administrative department: the Internship Cell picks where this
+  // student trains, and that becomes their post department.
+  const { data: departments, isLoading: deptsLoading } = useDepartments();
+  const deptNames = [...new Set((departments ?? []).map((d) => d.name).filter(Boolean))].sort((a, b) =>
+    a.localeCompare(b),
+  );
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const chosen = watch("assignedDepartment");
 
   return (
     <Dialog
@@ -103,27 +97,48 @@ export function InterviewDialog({
           noValidate
         >
           <div className="space-y-1.5">
-            <Label>Send to Training Department *</Label>
-            <p className="text-xs text-muted-foreground">
-              The student trains in exactly one department — pick from this ad&apos;s placement departments.
-            </p>
-            <div className="space-y-1 rounded-lg border border-border p-3 max-h-40 overflow-y-auto">
-              {deptOptions.length === 0 ? (
-                <p className="text-xs text-muted-foreground">Loading placement departments…</p>
-              ) : (
-                deptOptions.map((d) => (
-                  <label key={d} className="flex cursor-pointer items-center gap-2 rounded px-1 py-1 text-sm hover:bg-muted/60">
-                    <input
-                      type="radio"
-                      value={d}
-                      {...register("assignedDepartment")}
-                      className="h-4 w-4 cursor-pointer accent-primary"
-                    />
-                    {d}
-                  </label>
-                ))
-              )}
-            </div>
+            <Label>Choose Department *</Label>
+            <Popover open={pickerOpen} onOpenChange={setPickerOpen}>
+              <PopoverTrigger asChild>
+                <Button
+                  type="button"
+                  variant="outline"
+                  role="combobox"
+                  aria-expanded={pickerOpen}
+                  aria-invalid={!!errors.assignedDepartment}
+                  className="h-auto min-h-9 w-full cursor-pointer justify-between whitespace-normal py-2 text-left font-normal"
+                >
+                  <span className={cn("break-words", !chosen && "text-muted-foreground")}>
+                    {chosen || (deptsLoading ? "Loading departments…" : "Search and select a department…")}
+                  </span>
+                  <ChevronsUpDown className="h-4 w-4 shrink-0 opacity-50" />
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent align="start" className="w-(--anchor-width) p-0">
+                <Command>
+                  <CommandInput placeholder="Search departments…" />
+                  <CommandList className="max-h-64">
+                    <CommandEmpty>No department found.</CommandEmpty>
+                    <CommandGroup>
+                      {deptNames.map((d) => (
+                        <CommandItem
+                          key={d}
+                          value={d}
+                          className="cursor-pointer"
+                          onSelect={() => {
+                            setValue("assignedDepartment", d, { shouldValidate: true });
+                            setPickerOpen(false);
+                          }}
+                        >
+                          <Check className={cn("h-4 w-4 shrink-0", chosen === d ? "opacity-100" : "opacity-0")} />
+                          <span className="whitespace-normal break-words">{d}</span>
+                        </CommandItem>
+                      ))}
+                    </CommandGroup>
+                  </CommandList>
+                </Command>
+              </PopoverContent>
+            </Popover>
             {errors.assignedDepartment ? (
               <p className="text-xs text-destructive">{errors.assignedDepartment.message}</p>
             ) : null}
@@ -157,7 +172,7 @@ export function InterviewDialog({
             className="cursor-pointer"
             disabled={loading}
           >
-            {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : "Send for Training"}
+            {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : "Select for Round 2"}
           </Button>
         </DialogFooter>
       </DialogContent>

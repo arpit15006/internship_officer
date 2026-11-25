@@ -70,12 +70,14 @@ function AdAxisTick(props: {
   const [title, dept] = (payload?.value ?? "").split(" · ");
   return (
     <g transform={`translate(${x},${y})`}>
-      <text x={-8} y={-2} textAnchor="end" fontSize={11} fontWeight={500} fill="var(--foreground)">
+      <text x={-8} y={dept ? -2 : 4} textAnchor="end" fontSize={11} fontWeight={500} fill="var(--foreground)">
         {truncate(title ?? "", 20)}
       </text>
-      <text x={-8} y={11} textAnchor="end" fontSize={9} fill="var(--muted-foreground)">
-        {truncate(dept ?? "", 22)}
-      </text>
+      {dept ? (
+        <text x={-8} y={11} textAnchor="end" fontSize={9} fill="var(--muted-foreground)">
+          {truncate(dept, 22)}
+        </text>
+      ) : null}
     </g>
   );
 }
@@ -156,8 +158,8 @@ export function DepartmentChart({ data }: { data: ChartDatum[] }) {
         </ResponsiveContainer>
       </div>
 
-      {/* Full legend with values — grows to fit all departments. */}
-      <ul className="flex flex-1 flex-col justify-center gap-1.5 sm:w-1/2">
+      {/* Full legend with values. Long lists scroll inside the card instead of stretching it. */}
+      <ul className="flex max-h-52 flex-1 flex-col gap-1.5 overflow-y-auto pr-2 sm:w-1/2">
         {data.map((d, i) => (
           <li key={d.label} className="flex items-center gap-2 text-xs">
             <span

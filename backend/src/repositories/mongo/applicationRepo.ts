@@ -96,10 +96,12 @@ async function enrich(apps: Record<string, unknown>[]): Promise<Application[]> {
     const ad = adMap.get(String(a.advertisementId || a.internshipId || ''));
     if (ad) {
       // Seed the raw doc so the mapper picks these up.
-      if (ad.department) (a as Record<string, unknown>).postDepartment = canonicalDept(String(ad.department));
+      // The post department is the one chosen at Round 1; until then there is none.
+      // (Ads no longer carry a department, so the ad is not a source for it.)
       if (!a.advertisementTitle && (ad.title || ad.position))
         (a as Record<string, unknown>).advertisementTitle = String(ad.title || ad.position);
     }
+    if (a.assignedDepartment) (a as Record<string, unknown>).postDepartment = canonicalDept(String(a.assignedDepartment));
     const app = toApplication(a, studentFor(a, students));
     const t = trainingMap.get(app.id) || trainingMap.get(app.enrollmentNumber);
     if (t) {
@@ -143,11 +145,9 @@ export const mongoApplicationRepo: ApplicationRepository = {
     let items = await enrich(raws);
 
     if (query.status) items = items.filter((a) => a.status === query.status);
-    // Filter by the department the student APPLIED in (the post's department),
-    // falling back to the student's own department for legacy records that have
-    // no linked advertisement.
+    // Filter by the post department: the one chosen for the student at Round 1.
     if (query.department)
-      items = items.filter((a) => (a.postDepartment || a.department) === query.department);
+      items = items.filter((a) => a.postDepartment === query.department);
     if (query.advertisementId)
       items = items.filter((a) => a.advertisementId === query.advertisementId);
     if (query.gender) {

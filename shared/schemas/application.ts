@@ -103,6 +103,12 @@ export const bulkShortlistSchema = z.object({
 });
 export type BulkShortlistInput = z.infer<typeof bulkShortlistSchema>;
 
+/** Undo several rejections / terminations at once. */
+export const bulkUndoRejectSchema = z.object({
+  ids: z.array(idSchema).min(1, 'Select at least one application').max(500),
+});
+export type BulkUndoRejectInput = z.infer<typeof bulkUndoRejectSchema>;
+
 export const bulkRejectSchema = z.object({
   ids: z.array(idSchema).min(1, 'Select at least one application').max(500),
   reason: z.enum(REJECTION_REASONS, {

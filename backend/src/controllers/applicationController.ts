@@ -29,6 +29,17 @@ export async function shortlist(req: Request, res: Response) {
   return ok(res, app, 'Interview scheduled');
 }
 
+export async function bulkUndoReject(req: Request, res: Response) {
+  const { ids } = req.body as { ids: string[] };
+  const result = await svc.bulkUndoRejection(actorFrom(req), ids);
+  return ok(res, result, `${result.updated} application(s) restored`);
+}
+
+export async function undoReject(req: Request, res: Response) {
+  const app = await svc.undoRejection(actorFrom(req), req.params.id);
+  return ok(res, app, 'Rejection undone');
+}
+
 export async function reject(req: Request, res: Response) {
   const app = await svc.rejectApplication(actorFrom(req), req.params.id, req.body as RejectInput);
   return ok(res, app, 'Application rejected');

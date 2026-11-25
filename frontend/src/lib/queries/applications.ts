@@ -68,6 +68,24 @@ export function useReject() {
   });
 }
 
+/** Restore a rejected application to Shortlisted (no email is sent). */
+export function useUndoReject() {
+  const invalidate = useInvalidate();
+  return useMutation({
+    mutationFn: (id: string) => api.post<Application>(`/applications/${id}/undo-reject`, {}),
+    onSuccess: invalidate,
+  });
+}
+
+/** Restore several rejected / terminated applications to Shortlisted. */
+export function useBulkUndoReject() {
+  const invalidate = useInvalidate();
+  return useMutation({
+    mutationFn: (ids: string[]) => api.post<{ updated: number }>(`/applications/bulk-undo-reject`, { ids }),
+    onSuccess: invalidate,
+  });
+}
+
 export function useInterviewComplete() {
   const invalidate = useInvalidate();
   return useMutation({

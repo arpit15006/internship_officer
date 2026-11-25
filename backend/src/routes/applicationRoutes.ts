@@ -3,6 +3,7 @@ import {
   applicationQuerySchema,
   bulkRejectSchema,
   bulkShortlistSchema,
+  bulkUndoRejectSchema,
   paramsWithId,
   rejectSchema,
   roundCompleteSchema,
@@ -22,6 +23,7 @@ const router = Router();
 
 // Bulk endpoints first (avoid clashing with /:id).
 router.post('/bulk-shortlist', validate(bulkShortlistSchema), asyncHandler(ctrl.bulkShortlist));
+router.post('/bulk-undo-reject', validate(bulkUndoRejectSchema), asyncHandler(ctrl.bulkUndoReject));
 router.post('/bulk-reject', validate(bulkRejectSchema), asyncHandler(ctrl.bulkReject));
 
 router.get('/', validate(applicationQuerySchema, 'query'), asyncHandler(ctrl.list));
@@ -39,6 +41,7 @@ router.post(
   validate(rejectSchema),
   asyncHandler(ctrl.reject),
 );
+router.post('/:id/undo-reject', validate(paramsWithId, 'params'), asyncHandler(ctrl.undoReject));
 router.post(
   '/:id/interview-complete',
   validate(paramsWithId, 'params'),

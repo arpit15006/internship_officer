@@ -10,7 +10,7 @@ export default function ShortlistedPage() {
         title="Shortlisted"
         description="Shortlisted candidates. Use bulk actions to progress or send emails."
       />
-      <ApplicationsTable fixed={{ status: "Interview Scheduled" }} />
+      <ApplicationsTable layout="compact" fixed={{ status: "Interview Scheduled" }} extraColumns={["interviewDate"]} />
     </>
   );
 }

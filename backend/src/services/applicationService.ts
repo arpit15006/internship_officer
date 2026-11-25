@@ -145,6 +145,133 @@ export async function shortlistApplication(
 }
 
 // --- Reject -------------------------------------------------------------------
+/** Closed applications the Internship Cell can send back to Shortlisted. */
+const UNDOABLE: string[] = [
+  APPLICATION_STATUS.REJECTED,
+  APPLICATION_STATUS.REJECTED_BY_DEPARTMENT,
+  APPLICATION_STATUS.TERMINATED,
+];
+/** Student notifications for stages the application is reset from. */
+const RESET_NOTIFICATION_STATUSES: string[] = [
+  APPLICATION_STATUS.SELECTED_FOR_TRAINING,
+  APPLICATION_STATUS.TRAINING_IN_PROGRESS,
+  APPLICATION_STATUS.TRAINING_COMPLETED,
+  APPLICATION_STATUS.READY_TO_JOIN,
+  APPLICATION_STATUS.JOINED,
+  APPLICATION_STATUS.INTERNSHIP_COMPLETED,
+  ...UNDOABLE,
+];
+
+/**
+ * Undo a rejection — by the Internship Cell, by the department, or a
+ * termination. The application goes back to Shortlisted (Interview
+ * Scheduled) with its earlier interview date and time, or none if it was
+ * rejected before an interview was scheduled, and Round 1 starts again:
+ *
+ * - the Round 1 result, training department and joining details are cleared;
+ * - any training it had is detached (kept as history with `supersededAt`, no
+ *   longer linked), so the department can start a fresh one after Round 1.
+ *   This is the one write TEC makes to the Coordinator-owned `trainings`;
+ * - the student is not told: no email, no notification, and the notices for
+ *   the stages it is reset from are removed (the Student portal also hides the
+ *   reversed steps from the student's timeline).
+ */
+export async function undoRejection(actor: ActorContext, id: string): Promise<Application> {
+  const app = await repos.applications.findById(id);
+  if (!app) throw new NotFoundError('Application');
+  if (!UNDOABLE.includes(app.status)) {
+    throw new AppError('Only rejected or terminated applications can be restored.', 409);
+  }
+
+  const now = nowIso();
+  const db = mongoose.connection.db;
+  let detachedTrainings = 0;
+  if (db) {
+    const res = await db.collection('trainings').updateMany({ applicationId: app.id, supersededAt: { $exists: false } }, [
+      {
+        $set: {
+          formerApplicationId: '$applicationId',
+          formerStudentId: '$studentId',
+          applicationId: null,
+          studentId: null,
+          supersededAt: now,
+          supersededBy: actor.userId,
+        },
+      },
+    ]);
+    detachedTrainings = res.modifiedCount;
+  }
+
+  const entry = timelineEntry(
+    'rejection_undone',
+    'Rejection undone',
+    app.interviewDetails?.date
+      ? `Back in Shortlisted. Interview on ${app.interviewDetails.date}${app.interviewDetails.time ? ` ${app.interviewDetails.time}` : ''}.`
+      : 'Back in Shortlisted. No interview date set yet.',
+    actor.userId,
+    actor.role,
+    '',
+    app.status,
+    APPLICATION_STATUS.INTERVIEW_SCHEDULED,
+    {
+      undone: app.status,
+      previousRejection: app.rejection ?? null,
+      previousAssignedDepartment: app.assignedDepartment ?? null,
+      detachedTrainings,
+    },
+  );
+  const updated = await repos.applications.update(id, {
+    status: APPLICATION_STATUS.INTERVIEW_SCHEDULED,
+    rejection: null,
+    assignedDepartment: null,
+    interviewResult: null,
+    joiningDetails: null,
+    trainingId: null,
+    timeline: [...app.timeline, entry],
+  } as Partial<Application>);
+  if (!updated) throw new NotFoundError('Application');
+
+  // Take back the student's notices for the stages this resets.
+  try {
+    await db
+      ?.collection('notifications')
+      .deleteMany({ applicationId: id, status: { $in: RESET_NOTIFICATION_STATUSES } });
+  } catch (err) {
+    logger.warn('Could not remove the reset notifications', { err, applicationId: id });
+  }
+
+  await recordAudit({
+    actor,
+    action: 'APPLICATION_REJECTION_UNDONE',
+    entity: 'application',
+    entityId: id,
+    previousValue: { status: app.status, rejection: app.rejection ?? null, assignedDepartment: app.assignedDepartment ?? null },
+    newValue: { status: APPLICATION_STATUS.INTERVIEW_SCHEDULED, interviewDetails: app.interviewDetails ?? null, detachedTrainings },
+  });
+  await notify({
+    title: 'Rejection undone',
+    message: `${updated.studentName} is back in Shortlisted.`,
+    type: 'shortlist',
+    entityId: id,
+    link: `/applications/${id}`,
+  });
+  return updated;
+}
+
+/** Undo several rejections; ones that cannot be undone are skipped. */
+export async function bulkUndoRejection(actor: ActorContext, ids: string[]): Promise<{ updated: number }> {
+  let updated = 0;
+  for (const id of ids) {
+    try {
+      await undoRejection(actor, id);
+      updated += 1;
+    } catch (err) {
+      logger.warn('Bulk undo skipped an application', { err, applicationId: id });
+    }
+  }
+  return { updated };
+}
+
 export async function rejectApplication(
   actor: ActorContext,
   id: string,
@@ -229,27 +356,18 @@ export async function completeInterview(
     throw new AppError('Only applications with scheduled interviews can be completed', 400);
   }
 
-  // TEC explicitly picks the ONE placement department this student trains in
-  // (radio in the interview-complete dialog). It must be one of the ad's
-  // placementDepartments — no automatic guessing.
+  // At Round 1 the Internship Cell picks the ONE department this student trains
+  // in, from every administrative department (the ad no longer fixes it). That
+  // choice is the student's post department from here on.
   const db = mongoose.connection.db;
   const assignedDepartment = sanitizeText(input.assignedDepartment);
-  const advertisementId = (app as { advertisementId?: string }).advertisementId;
-  if (db && advertisementId) {
-    const ad = await db.collection('advertisements').findOne({
-      $or: [{ id: advertisementId }, { advertisementId }],
+  if (db) {
+    const dept = await db.collection('departments').findOne({
+      name: assignedDepartment,
+      isDeleted: { $ne: true },
+      status: { $ne: 'archived' },
     });
-    const allowed: string[] = (ad?.placementDepartments as string[] | undefined)?.length
-      ? (ad?.placementDepartments as string[])
-      : ad?.department
-        ? [ad.department as string]
-        : [];
-    if (allowed.length && !allowed.includes(assignedDepartment)) {
-      throw new AppError(
-        `Training department must be one of the advertisement's placement departments: ${allowed.join(', ')}`,
-        400,
-      );
-    }
+    if (!dept) throw new AppError(`"${assignedDepartment}" is not an active department.`, 400);
   }
 
   const interviewResult = {

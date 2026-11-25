@@ -40,22 +40,20 @@ export async function createAdvertisement(
   input: CreateAdvertisementInput,
 ): Promise<Advertisement> {
   const clean = sanitizeAdInput(input);
-  // Placement departments (the 78 admin departments). Back-compat: a legacy
-  // single `department` becomes a one-element list; at least one is required.
+  // Ads no longer carry a placement department (Nov 2026): the Internship Cell
+  // picks the student's department at Round 1, from all departments. A caller
+  // that still sends one is accepted and stored for reference only.
   const placementDepartments = (clean.placementDepartments?.length
     ? clean.placementDepartments
     : clean.department
       ? [clean.department]
       : []
   ).map((d) => sanitizeText(d)).filter(Boolean);
-  if (!placementDepartments.length) {
-    throw new AppError('Select at least one placement department', 400);
-  }
   const ts = nowIso();
   const doc: Advertisement = {
     id: makeId('adv'),
     title: clean.title,
-    department: placementDepartments[0],
+    department: placementDepartments[0] ?? '',
     placementDepartments,
     vacancy: clean.vacancy,
     minCGPA: clean.minCGPA ?? null,
@@ -89,7 +87,7 @@ export async function createAdvertisement(
   });
   await notify({
     title: 'Advertisement created',
-    message: `"${saved.title}" (${saved.department}) was created.`,
+    message: `"${saved.title}" was created.`,
     type: 'advertisement',
     entityId: saved.id,
     link: `/advertisements/${saved.id}`,

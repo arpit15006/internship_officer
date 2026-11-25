@@ -5,11 +5,9 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Plus, MoreHorizontal, Search, Eye, Pencil, Archive, Lock, Trash2 } from "lucide-react";
 import { toast } from "sonner";
-import { ADVERTISEMENT_STATUSES, DEPARTMENTS, type AdvertisementStatus } from "@icmp/shared";
-import { useDepartments } from "@/lib/queries/misc";
+import { ADVERTISEMENT_STATUSES, type AdvertisementStatus } from "@icmp/shared";
 import { PageHeader } from "@/components/page-header";
 import { StatusBadge } from "@/components/status-badge";
-import { Badge } from "@/components/ui/badge";
 import { EmptyState } from "@/components/empty-state";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { Button } from "@/components/ui/button";
@@ -49,30 +47,16 @@ const STATUS_ITEMS: Record<string, string> = {
   [ALL]: "All statuses",
   ...Object.fromEntries(ADVERTISEMENT_STATUSES.map((s) => [s, s])),
 };
-const DEPT_ITEMS: Record<string, string> = {
-  [ALL]: "All departments",
-  ...Object.fromEntries(DEPARTMENTS.map((d) => [d, d])),
-};
 
 export default function AdvertisementsPage() {
   const router = useRouter();
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState<string>(ALL);
-  const [department, setDepartment] = useState<string>(ALL);
   const [confirm, setConfirm] = useState<{ id: string; action: "delete" } | null>(null);
-
-  // Departments come from the Admin-owned collection (fallback to static list).
-  const { data: deptData } = useDepartments();
-  const deptNames = deptData?.length ? deptData.map((d) => d.name) : [...DEPARTMENTS];
-  const deptItems: Record<string, string> = {
-    [ALL]: "All departments",
-    ...Object.fromEntries(deptNames.map((d) => [d, d])),
-  };
 
   const { data, isLoading } = useAdvertisements({
     search: search || undefined,
     status: status === ALL ? undefined : (status as AdvertisementStatus),
-    department: department === ALL ? undefined : (department as (typeof DEPARTMENTS)[number]),
   });
 
   const action = useAdvertisementAction();
@@ -108,7 +92,7 @@ export default function AdvertisementsPage() {
           <div className="relative flex-1">
             <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
             <Input
-              placeholder="Search by title or department…"
+              placeholder="Search by title…"
               className="pl-9"
               value={search}
               onChange={(e) => {
@@ -128,17 +112,6 @@ export default function AdvertisementsPage() {
               ))}
             </SelectContent>
           </Select>
-          <Select items={deptItems} value={department} onValueChange={(v) => { setDepartment(v ?? ALL); }}>
-            <SelectTrigger className="w-full sm:w-52" aria-label="Filter by department">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value={ALL}>All departments</SelectItem>
-              {deptNames.map((d) => (
-                <SelectItem key={d} value={d}>{d}</SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
         </div>
       </Card>
 
@@ -148,7 +121,6 @@ export default function AdvertisementsPage() {
             <TableHeader className="sticky top-0 z-10 bg-card">
               <TableRow>
                 <TableHead>Title</TableHead>
-                <TableHead>Department</TableHead>
                 <TableHead className="text-right">Vacancy</TableHead>
                 <TableHead className="text-right">Applications</TableHead>
                 <TableHead>Status</TableHead>
@@ -160,12 +132,12 @@ export default function AdvertisementsPage() {
               {isLoading ? (
                 Array.from({ length: 6 }).map((_, i) => (
                   <TableRow key={i}>
-                    <TableCell colSpan={7}><Skeleton className="h-6 w-full" /></TableCell>
+                    <TableCell colSpan={6}><Skeleton className="h-6 w-full" /></TableCell>
                   </TableRow>
                 ))
               ) : items.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={7} className="p-0">
+                  <TableCell colSpan={6} className="p-0">
                     <EmptyState
                       icon={Megaphone}
                       title="No advertisements found"
@@ -181,22 +153,6 @@ export default function AdvertisementsPage() {
                     onClick={() => router.push(`/advertisements/${ad.id}`)}
                   >
                     <TableCell className="font-medium text-foreground">{ad.title}</TableCell>
-                    <TableCell className="text-muted-foreground">
-                      <div className="flex max-w-[280px] items-center gap-1.5">
-                        <span className="truncate" title={(ad.placementDepartments?.length ? ad.placementDepartments : [ad.department]).join(", ")}>
-                          {(ad.placementDepartments?.length ? ad.placementDepartments : [ad.department])[0]}
-                        </span>
-                        {(ad.placementDepartments?.length ?? 0) > 1 ? (
-                          <Badge
-                            variant="secondary"
-                            className="shrink-0 px-1.5 text-[10px] tabular-nums"
-                            aria-label={`${ad.placementDepartments!.length - 1} more departments`}
-                          >
-                            +{ad.placementDepartments!.length - 1}
-                          </Badge>
-                        ) : null}
-                      </div>
-                    </TableCell>
                     <TableCell className="text-right tabular-nums">{ad.vacancy}</TableCell>
                     <TableCell className="text-right tabular-nums">{ad.applicationsCount}</TableCell>
                     <TableCell><StatusBadge status={ad.status} /></TableCell>

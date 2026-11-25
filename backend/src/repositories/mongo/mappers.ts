@@ -15,6 +15,7 @@ import { canonicalDept } from '../../db/departmentAliases';
  */
 
 import { APPLICATION_STATUS } from '@icmp/shared';
+import { liveFormData, profileChangedSince } from '../../utils/liveProfile';
 
 // Friend's statuses ↔ our ApplicationStatus.
 const STATUS_FROM_SHARED: Record<string, ApplicationStatus> = {
@@ -92,7 +93,11 @@ export function toApplication(
   // student profile, which may itself be empty), so every displayed string must
   // be able to fall through to the form value. `firstStr` skips null/undefined
   // AND empty/whitespace strings (unlike `??`, which stops at `''`).
-  const fd = (d.formData as Record<string, any> | undefined) || {};
+  // The submitted form, with any profile edits made after submission laid over it.
+  const submittedAt = (d.appliedDate as string) ?? (d.createdAt as string);
+  const profileDoc = student as unknown as Record<string, unknown> | null;
+  const live = profileChangedSince(profileDoc, submittedAt);
+  const fd = liveFormData(d.formData, profileDoc, submittedAt) as Record<string, any>;
   const firstStr = (...vals: unknown[]): string => {
     for (const v of vals) {
       if (v != null && String(v).trim() !== '') return String(v).trim();
@@ -111,7 +116,9 @@ export function toApplication(
     firstStr(d.department, student?.department, fd.departmentName),
   );
   const email = firstStr(d.email, student?.email, fd.email);
-  const phone = firstStr(d.phone, student?.contactNumber, student?.phone, fd.contact);
+  const phone = live
+    ? firstStr(fd.contact, d.phone, student?.phone)
+    : firstStr(d.phone, student?.contactNumber, student?.phone, fd.contact);
   // CGPA / attendance priority: explicit persisted field → joined student
   // profile → what the student typed on the application form (formData). The
   // top-level fields default to a stored 0, and `??` treats 0 as a real value,
@@ -125,8 +132,8 @@ export function toApplication(
     }
     return 0;
   };
-  const cgpa = firstPositive(d.cgpa, student?.cgpa, fd.cgpa);
-  const attendance = firstPositive(d.attendance, fd.attendance);
+  const cgpa = live ? firstPositive(fd.cgpa, d.cgpa) : firstPositive(d.cgpa, student?.cgpa, fd.cgpa);
+  const attendance = live ? firstPositive(fd.attendance, d.attendance) : firstPositive(d.attendance, fd.attendance);
 
   let education = (d.education as Application['education']) ?? [];
   if (education.length === 0 && d.formData) {

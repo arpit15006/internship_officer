@@ -95,9 +95,9 @@ const advertisementSchema = new Schema(
   {
     id: { type: String, required: true, unique: true, index: true },
     title: { type: String, required: true },
-    department: { type: String, required: true },
-    // Administrative departments (of the 78) where the internship happens —
-    // the post-interview routing radio picks ONE of these per student.
+    // Ads no longer carry a placement department (Nov 2026): the department is
+    // chosen per student at Round 1. Older ads keep theirs for reference.
+    department: { type: String, default: '' },
     placementDepartments: { type: [String], default: [] },
     vacancy: { type: Number, required: true },
     // Minimum CGPA an applicant must declare; null = no bar.

@@ -4,6 +4,7 @@ import fs from 'fs/promises';
 import path from 'path';
 import { nowIso } from '../utils/ids';
 import { ApplicationModel } from '../db/models';
+import { liveFormData } from '../utils/liveProfile';
 
 // All official documents are dated in India Standard Time regardless of the
 // server's own timezone. 'en-IN' controls FORMAT only — without an explicit
@@ -175,11 +176,12 @@ async function loadAdvertisement(app: Record<string, unknown>): Promise<Record<s
  * application: top-level fields first, falling back to the submitted formData.
  */
 export async function renderApplicationForm(app: Record<string, unknown>): Promise<Uint8Array> {
-  const fd = ((app.formData as Record<string, unknown>) || {}) as Record<string, unknown>;
   // Student profile as a fallback source: an application's formData may be
   // missing SPI / personal fields (older applications, or filled later on the
-  // profile). Prefer the application's own value, then the profile.
+  // profile). Prefer the application's own value, then the profile — except
+  // that profile edits made after the application was submitted win.
   const profile = (await loadStudentProfile(app)) || {};
+  const fd = liveFormData(app.formData, profile, app.appliedDate ?? app.createdAt);
   const fdspi = ((fd.spiScores as Record<string, unknown>) || {}) as Record<string, unknown>;
   const pspi = ((profile.spiScores as Record<string, unknown>) || {}) as Record<string, unknown>;
   // Merged SPI: application value first, else profile value.

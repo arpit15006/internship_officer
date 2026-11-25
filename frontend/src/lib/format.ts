@@ -47,7 +47,10 @@ const DEPT_SHORT_OVERRIDES: Record<string, string> = {
 /** Initials of one name segment: "Hotel Management and Catering Technology" → "HMCT". */
 function deptInitials(segment: string): string {
   const seg = segment.trim();
-  const words = seg.split(/\s+/).filter((w) => /[a-z0-9]/i.test(w) && !DEPT_STOP_WORDS.has(w.toLowerCase()));
+  const words = seg
+    .replace(/[()]/g, " ")
+    .split(/\s+/)
+    .filter((w) => /[a-z0-9]/i.test(w) && !DEPT_STOP_WORDS.has(w.toLowerCase()));
   // "HR DEPARTMENT" reads better as "HR" than "HD".
   const meaningful = words.filter((w) => !/^(department|dept\.?)$/i.test(w));
   const use = meaningful.length ? meaningful : words;
@@ -67,6 +70,9 @@ export function shortDept(name?: string | null): string {
   if (full.length <= 12) return full;
   const override = DEPT_SHORT_OVERRIDES[full.toLowerCase()];
   if (override) return override;
+  // A name that carries its own acronym uses it: "CAREER DEVELOPMENT CELL (CDC)" → "CDC".
+  const own = full.match(/\(([A-Z0-9&]{2,10})\)\s*$/);
+  if (own) return own[1];
   return full
     .split("-")
     .map((part, i) => (i === 0 ? deptInitials(part) : part.trim()))

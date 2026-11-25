@@ -31,7 +31,8 @@ export async function getDashboard(): Promise<DashboardResponse> {
   // Charts
   const perAd = ads
     .map((ad) => ({
-      label: `${ad.title} · ${ad.department}`,
+      // Older ads carry a department as subtext; new ads have none.
+      label: ad.department ? `${ad.title} · ${ad.department}` : ad.title,
       value: apps.filter((a) => a.advertisementId === ad.id).length,
     }))
     .sort((a, b) => b.value - a.value)

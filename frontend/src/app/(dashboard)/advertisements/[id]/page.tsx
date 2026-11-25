@@ -63,25 +63,6 @@ export default function AdvertisementDetailPage({
         <StatusBadge status={ad.status} />
       </div>
 
-      {/* Placement departments — chips wrap cleanly instead of one long line */}
-      <section aria-label="Placement departments" className="flex flex-col gap-2">
-        <h2 className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-          Placement Departments
-          <span className="ml-1.5 rounded-full bg-muted px-1.5 py-0.5 text-[10px] font-semibold text-foreground tabular-nums">
-            {(ad.placementDepartments?.length ? ad.placementDepartments : [ad.department]).length}
-          </span>
-        </h2>
-        <ul className="flex flex-wrap gap-1.5" role="list">
-          {(ad.placementDepartments?.length ? ad.placementDepartments : [ad.department]).map((d) => (
-            <li key={d}>
-              <Badge variant="secondary" className="max-w-full whitespace-normal break-words text-xs font-normal">
-                {d}
-              </Badge>
-            </li>
-          ))}
-        </ul>
-      </section>
-
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
         <Card className="space-y-1 p-6 lg:col-span-2">
           <h2 className="mb-2 text-sm font-semibold">Overview</h2>
