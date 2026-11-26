@@ -9,7 +9,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 function ApplicationsContent() {
   const sp = useSearchParams();
   const advertisementId = sp.get("advertisementId") ?? undefined;
-  return <ApplicationsTable layout="applications" statuses={["Applied"]} fixed={advertisementId ? { advertisementId } : undefined} />;
+  return <ApplicationsTable layout="applications" fixed={advertisementId ? { advertisementId } : undefined} />;
 }
 
 export default function ApplicationsPage() {
@@ -17,7 +17,7 @@ export default function ApplicationsPage() {
     <>
       <PageHeader
         title="Applications"
-        description="New applications waiting for review. Shortlisted, training, joined and rejected students move to their own pages."
+        description="Every application, at whatever stage it is. Shortlisted, Training, Joined and Rejection list each stage on its own."
       />
       <Suspense fallback={<Skeleton className="h-96 w-full" />}>
         <ApplicationsContent />

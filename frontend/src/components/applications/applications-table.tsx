@@ -124,14 +124,16 @@ export function ApplicationsTable({
   layout = "full",
   statuses,
   extraColumns = [],
+  hidePostDept = false,
 }: {
   /** Locked filters (e.g. status=Shortlisted for the Shortlisted page). */
   fixed?: Partial<ApplicationQuery>;
   title?: string;
   /**
    * Which columns to show:
-   * - "applications": the Applications page. Semester, CGPA and Attendance;
-   *   no Post Dept and no status (every row there is Applied); no Min CGPA filter;
+   * - "applications": the Applications page (every status). Semester, CGPA
+   *   and Attendance; the current status under the applied post, not a column;
+   *   no Post Dept; no Min CGPA filter;
    * - "compact": the stage pages (Shortlisted, Training, Joined, Rejection).
    *   Only student, enrollment, applied post and post department;
    * - "full": every column.
@@ -144,6 +146,11 @@ export function ApplicationsTable({
   statuses?: ApplicationStatus[];
   /** Stage-specific columns shown after Post Dept (e.g. interview date on Shortlisted). */
   extraColumns?: ExtraColumn[];
+  /**
+   * Leave out the Post Dept column and filter. The post department is picked
+   * at Round 1, so on Shortlisted (before Round 1) it is always empty.
+   */
+  hidePostDept?: boolean;
 }) {
   const router = useRouter();
   const [search, setSearch] = useState("");
@@ -183,7 +190,7 @@ export function ApplicationsTable({
   const isCompact = layout === "compact";
   const isFull = layout === "full";
   // checkbox + student + enrollment + post + post dept + actions, plus the optional ones
-  const showPostDept = !isApps;
+  const showPostDept = !isApps && !hidePostDept;
   const showScores = isFull || isApps; // CGPA + Attendance
   // checkbox + student + enrollment + post + actions, plus the optional ones
   const colCount =
@@ -252,13 +259,15 @@ export function ApplicationsTable({
               </SelectContent>
             </Select>
           ) : null}
-          <Select items={deptItems} value={department} onValueChange={(v) => { setDepartment(v ?? ALL); }}>
-            <SelectTrigger className="w-44 shrink-0" aria-label="Filter by applied (post) department"><SelectValue /></SelectTrigger>
-            <SelectContent className="max-h-80 w-[420px] max-w-[92vw] overflow-y-auto">
-              <SelectItem value={ALL} className="whitespace-normal break-words">All post departments</SelectItem>
-              {deptNames.map((d) => <SelectItem key={d} value={d} className="whitespace-normal break-words leading-snug">{d}</SelectItem>)}
-            </SelectContent>
-          </Select>
+          {!hidePostDept ? (
+            <Select items={deptItems} value={department} onValueChange={(v) => { setDepartment(v ?? ALL); }}>
+              <SelectTrigger className="w-44 shrink-0" aria-label="Filter by applied (post) department"><SelectValue /></SelectTrigger>
+              <SelectContent className="max-h-80 w-[420px] max-w-[92vw] overflow-y-auto">
+                <SelectItem value={ALL} className="whitespace-normal break-words">All post departments</SelectItem>
+                {deptNames.map((d) => <SelectItem key={d} value={d} className="whitespace-normal break-words leading-snug">{d}</SelectItem>)}
+              </SelectContent>
+            </Select>
+          ) : null}
           <Select items={{ [ALL]: "All genders", male: "Male", female: "Female", other: "Other" }} value={gender} onValueChange={(v) => { setGender(v ?? ALL); }}>
             <SelectTrigger className="w-32 shrink-0" aria-label="Filter by gender"><SelectValue /></SelectTrigger>
             <SelectContent>
@@ -374,6 +383,8 @@ export function ApplicationsTable({
                     <TableCell className="font-mono text-xs text-muted-foreground">{app.enrollmentNumber}</TableCell>
                     <TableCell className="whitespace-nowrap text-foreground">
                       <div>{app.advertisementTitle || "—"}</div>
+                      {/* The Applications page lists every stage and has no Status column. */}
+                      {isApps ? <div className="text-xs text-muted-foreground">{applicationStatusLabel(app.status)}</div> : null}
                     </TableCell>
                     {!isCompact ? (
                       <TableCell className="whitespace-nowrap text-muted-foreground" title={app.department || undefined}>{shortDept(app.department) || "—"}</TableCell>
