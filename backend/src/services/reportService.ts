@@ -69,11 +69,14 @@ async function buildTable(type: ReportType, q: ReportQuery): Promise<ReportTable
       );
       return {
         title: 'Selection Report',
-        columns: ['Student', 'Enrollment', 'Department', 'CGPA', 'Status', 'Advertisement'],
+        columns: ['Student', 'Enrollment', 'Student Dept', 'Post Dept', 'CGPA', 'Status', 'Advertisement'],
         rows: selected.map((a) => [
           a.studentName,
           a.enrollmentNumber,
           a.department,
+          // Where the internship happens (picked at Round 1). Full name here, so
+          // the CSV/Excel/PDF exports keep it; the screen shows the short form.
+          a.postDepartment || a.assignedDepartment || '—',
           a.cgpa,
           applicationStatusLabel(a.status),
           a.advertisementTitle,

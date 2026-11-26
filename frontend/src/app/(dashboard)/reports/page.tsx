@@ -25,6 +25,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { api, apiUrl } from "@/lib/api";
+import { shortDept } from "@/lib/format";
 
 interface ReportTable {
   title: string;
@@ -119,7 +120,11 @@ export default function ReportsPage() {
                   <TableRow key={i}>
                     {row.map((cell, j) => (
                       <TableCell key={j} className={j === 0 ? "font-medium" : "text-muted-foreground"}>
-                        {cell}
+                        {data.columns[j] === "Post Dept" && cell !== "—" ? (
+                          <span title={String(cell)}>{shortDept(String(cell))}</span>
+                        ) : (
+                          cell
+                        )}
                       </TableCell>
                     ))}
                   </TableRow>
