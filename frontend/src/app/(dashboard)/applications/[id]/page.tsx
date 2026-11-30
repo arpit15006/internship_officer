@@ -324,10 +324,20 @@ export default function ApplicationDetailPage({
           {app.interviewResult ? (
             <Card className="border-success/20 bg-success/5 p-6">
               <h2 className="mb-3 text-sm font-semibold text-success">Interview Outcome</h2>
-              <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
-                <Field label="Result" value={app.interviewResult.result} />
-                <Field label="Outcome" value={app.interviewResult.decision} />
-                <Field label="Recommendation" value={app.interviewResult.recommendation || "—"} />
+              {/* Round 1 always stores Pass / Select For Training; those internal
+                  values, and the retired recommendation, are not shown. */}
+              <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
+                <Field
+                  label="Result"
+                  value={
+                    app.interviewResult.decision === "Select For Training" || app.interviewResult.result === "Pass"
+                      ? "Qualified for Round 2"
+                      : app.interviewResult.result
+                  }
+                />
+                {/* An element, not a string: Field would cut a long department name
+                    behind "Read full". */}
+                <Field label="Post Dept" value={<span>{app.postDepartment || app.assignedDepartment || "—"}</span>} />
                 <Field label="Completed" value={fmtDateTime(app.interviewResult.completedAt)} />
               </div>
               {app.interviewResult.remarks ? (

@@ -2,6 +2,7 @@ import mongoose from 'mongoose';
 import nodemailer, { type Transporter } from 'nodemailer';
 import { env } from '../config/env';
 import { logger } from '../config/logger';
+import { isConnectionError, smtpAddress } from './smtpAddress';
 
 export interface EmailAttachment {
   filename: string;
@@ -144,6 +145,16 @@ class NodemailerProvider implements EmailProvider {
   private initializing: Promise<Transporter> | null = null;
   private active: ResolvedSmtp | null = null;
 
+  private reset(): void {
+    try {
+      this.transporter?.close();
+    } catch {
+      /* already gone */
+    }
+    this.transporter = null;
+    this.initializing = null;
+  }
+
   private async getTransporter(): Promise<Transporter> {
     const smtp = await resolveSmtp();
 
@@ -165,8 +176,11 @@ class NodemailerProvider implements EmailProvider {
     this.initializing = (async () => {
       this.active = smtp;
       if (smtp.host && smtp.user) {
+        // Connects by IP when the server's DNS cannot resolve the host (see smtpAddress).
+        const addr = await smtpAddress(smtp.host);
         this.transporter = nodemailer.createTransport({
-          host: smtp.host,
+          host: addr.host,
+          ...(addr.servername ? { servername: addr.servername, tls: { servername: addr.servername } } : {}),
           port: smtp.port,
           secure: smtp.secure,
           auth: { user: smtp.user, pass: smtp.pass },
@@ -179,7 +193,7 @@ class NodemailerProvider implements EmailProvider {
           rateDelta: env.email.poolRateDelta,
           rateLimit: env.email.poolRateLimit,
         });
-        logger.info('Email transport: configured SMTP (pooled)', { host: smtp.host, source: smtp.source });
+        logger.info('Email transport: configured SMTP (pooled)', { host: smtp.host, connectTo: addr.host, via: addr.via, source: smtp.source });
       } else {
         const testAccount = await nodemailer.createTestAccount();
         this.transporter = nodemailer.createTransport({
@@ -223,6 +237,9 @@ class NodemailerProvider implements EmailProvider {
       };
     } catch (err) {
       logger.error('Email send failed', { err, to: args.to });
+      // A network or DNS failure: rebuild the transport on the next attempt so
+      // the address is looked up again (and DNS-over-HTTPS kicks in if needed).
+      if (isConnectionError(err)) this.reset();
       return {
         status: 'failed',
         previewUrl: null,
