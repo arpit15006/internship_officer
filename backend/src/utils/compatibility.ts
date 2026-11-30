@@ -181,6 +181,44 @@ export function compareDuplicates(a: any, b: any): number {
   return bKeys - aKeys;
 }
 
+/**
+ * Collection names, remembered for a minute. Every compatibility read used to
+ * ask the server for the list first: one extra round-trip on every query
+ * (about 50 ms to Atlas). Collections are rarely created, and a logical
+ * collection that does not exist yet is still queried by name (below).
+ */
+const COLLECTIONS_TTL_MS = 60_000;
+let collectionNames: { at: number; names: Promise<Set<string>> } | null = null;
+function existingCollectionNames(db: NonNullable<typeof mongoose.connection.db>): Promise<Set<string>> {
+  if (collectionNames && Date.now() - collectionNames.at < COLLECTIONS_TTL_MS) return collectionNames.names;
+  const entry = {
+    at: Date.now(),
+    names: db.listCollections({}, { nameOnly: true }).toArray().then((cs) => new Set(cs.map((c) => c.name))),
+  };
+  collectionNames = entry;
+  entry.names.catch(() => {
+    if (collectionNames === entry) collectionNames = null;
+  });
+  return entry.names;
+}
+
+/**
+ * The one collection to page in the database, or null when the compatibility
+ * merge is needed: a legacy alias collection exists (its rows must be merged
+ * and de-duplicated), or the request is a coordinator's (isolation filter).
+ */
+export async function singleCollectionFor(logicalName: string): Promise<string | null> {
+  const db = mongoose.connection.db;
+  if (!db) return null;
+  const role = String((contextStore.getStore()?.req as { user?: { role?: string } } | undefined)?.user?.role ?? '');
+  if (role === 'coordinator') return null;
+  const names = await existingCollectionNames(db);
+  const aliases = COLLECTION_ALIASES[logicalName] || [logicalName];
+  const active = aliases.filter((n) => names.has(n));
+  if (active.length === 0) return logicalName;
+  return active.length === 1 && active[0] === logicalName ? logicalName : null;
+}
+
 /** The Core Universal MongoDB compatibility, aggregation, and isolation query runner */
 export async function aggregateCollection(logicalName: string, filter: Record<string, any> = {}): Promise<any[]> {
   const db = mongoose.connection.db;
@@ -189,9 +227,7 @@ export async function aggregateCollection(logicalName: string, filter: Record<st
   }
 
   // 1. Discover equivalent collections
-  const existingCollections = new Set(
-    (await db.listCollections().toArray()).map((c) => c.name)
-  );
+  const existingCollections = await existingCollectionNames(db);
 
   const aliases = COLLECTION_ALIASES[logicalName] || [logicalName];
   const activeCollections = aliases.filter((name) => existingCollections.has(name));

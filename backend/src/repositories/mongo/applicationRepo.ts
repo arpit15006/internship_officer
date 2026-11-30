@@ -6,7 +6,7 @@ import { nowIso } from '../../utils/ids';
 import { paginate } from '../../utils/http';
 import { searchRegex } from './helpers';
 import { patchToShared, toApplication, type SharedStudent } from './mappers';
-import { aggregateCollection } from '../../utils/compatibility';
+import { aggregateCollection, contextStore } from '../../utils/compatibility';
 import { canonicalDept } from '../../db/departmentAliases';
 
 /**
@@ -54,38 +54,42 @@ function studentFor(
 }
 
 async function enrich(apps: Record<string, unknown>[]): Promise<Application[]> {
-  const students = await loadStudents(apps);
-  
+  // Students, trainings and ads are independent lookups: run them together
+  // (they used to run one after another, three round-trips in a row).
+  const studentsP = loadStudents(apps);
+
   const appIds = apps.map((a) => String(a.id || a.applicationId || '')).filter(Boolean);
   const studentIds = apps.map((a) => String(a.enrollmentNumber || a.studentId || a.userId || '')).filter(Boolean);
   
   const db = mongoose.connection.db;
-  const trainings = db && (appIds.length > 0 || studentIds.length > 0)
-    ? await db.collection('trainings').find({
+  const trainingsP = db && (appIds.length > 0 || studentIds.length > 0)
+    ? db.collection('trainings').find({
         $or: [
           { applicationId: { $in: appIds } },
           { studentId: { $in: studentIds } },
         ]
       }).toArray()
-    : [];
-    
+    : Promise.resolve([]);
+
+  // Load the advertisements these applications were submitted against, so we
+  // can surface a reliable post title.
+  const adIds = apps
+    .map((a) => String(a.advertisementId || a.internshipId || ''))
+    .filter(Boolean);
+  const adsP = db && adIds.length > 0
+    ? db.collection('advertisements').find({
+        $or: [{ id: { $in: adIds } }, { advertisementId: { $in: adIds } }],
+      }).toArray()
+    : Promise.resolve([]);
+
+  const [students, trainings, ads] = await Promise.all([studentsP, trainingsP, adsP]);
+
   const trainingMap = new Map<string, any>();
   for (const t of trainings) {
     if (t.applicationId) trainingMap.set(String(t.applicationId), t);
     if (t.studentId) trainingMap.set(String(t.studentId), t);
   }
 
-  // Load the advertisements these applications were submitted against, so we
-  // can surface the department the post is published under (the "department in
-  // which the student applied") and a reliable post title.
-  const adIds = apps
-    .map((a) => String(a.advertisementId || a.internshipId || ''))
-    .filter(Boolean);
-  const ads = db && adIds.length > 0
-    ? await db.collection('advertisements').find({
-        $or: [{ id: { $in: adIds } }, { advertisementId: { $in: adIds } }],
-      }).toArray()
-    : [];
   const adMap = new Map<string, any>();
   for (const ad of ads) {
     if (ad.id) adMap.set(String(ad.id), ad);
@@ -136,13 +140,61 @@ async function enrich(apps: Record<string, unknown>[]): Promise<Application[]> {
   });
 }
 
+/**
+ * One enriched copy of every application, shared by all readers.
+ *
+ * Building it means reading every application (across the legacy alias
+ * collections) plus their students, trainings and ads. Every list, the
+ * dashboard and the reports did that per request, and the tables load all rows
+ * in pages of 100, so one table view rebuilt it once per page.
+ *
+ * The copy is dropped (and rebuilt on the next read) when:
+ *   - this backend handles any write request (see invalidateApplications in
+ *     app.ts: at the start and at the end of every non-GET request);
+ *   - the change stream reports a change to applications, students, trainings
+ *     or ads from any portal (realtime/changeStream.ts);
+ *   - SNAPSHOT_MS has passed, as a backstop if the change stream is down.
+ * The backend runs as one PM2 process (fork x1), so there is one copy.
+ *
+ * Callers get clones, so nothing they change can leak into the shared copy.
+ */
+const SNAPSHOT_MS = 15_000;
+let snapshot: { at: number; items: Promise<Application[]> } | null = null;
+
+export function invalidateApplications(): void {
+  snapshot = null;
+}
+
+function allEnriched(): Promise<Application[]> {
+  // Coordinator requests are filtered per department inside
+  // aggregateCollection; never share those results. (No Internship Cell data
+  // route admits a coordinator today; this keeps it safe if one ever does.)
+  const role = String((contextStore.getStore()?.req as { user?: { role?: string } } | undefined)?.user?.role ?? '');
+  if (role === 'coordinator') return aggregateCollection('applications').then(enrich);
+
+  if (snapshot && Date.now() - snapshot.at < SNAPSHOT_MS) return snapshot.items;
+  const entry = { at: Date.now(), items: aggregateCollection('applications').then(enrich) };
+  snapshot = entry;
+  entry.items.catch(() => {
+    if (snapshot === entry) snapshot = null;
+  });
+  return entry.items;
+}
+
+/** Find raw docs by any of their ids with a database filter, not a full read. */
+function byIds(ids: string[]): Promise<Record<string, unknown>[]> {
+  const objectIds = ids.filter((id) => mongoose.Types.ObjectId.isValid(id)).map((id) => new mongoose.Types.ObjectId(id));
+  return aggregateCollection('applications', {
+    $or: [{ id: { $in: ids } }, { applicationId: { $in: ids } }, ...(objectIds.length ? [{ _id: { $in: objectIds } }] : [])],
+  });
+}
+
 export const mongoApplicationRepo: ApplicationRepository = {
   async list(query: ApplicationQuery) {
     // Read the whole collection then filter/sort/paginate in memory — needed
     // because filters span both our fields and the shared/joined student fields
     // (department, cgpa, name) which live on separate docs.
-    const raws = await aggregateCollection('applications');
-    let items = await enrich(raws);
+    let items = [...(await allEnriched())];
 
     if (query.status) items = items.filter((a) => a.status === query.status);
     // Filter by the post department: the one chosen for the student at Round 1.
@@ -184,25 +236,19 @@ export const mongoApplicationRepo: ApplicationRepository = {
     });
 
     const start = (query.page - 1) * query.limit;
-    return paginate(items.slice(start, start + query.limit), items.length, query.page, query.limit);
+    return paginate(structuredClone(items.slice(start, start + query.limit)), items.length, query.page, query.limit);
   },
 
   async findById(id) {
-    const list = await aggregateCollection('applications');
-    const doc = list.find(
-      (a) => a.id === id || a.applicationId === id || String(a._id) === id
-    );
+    const doc = (await byIds([id]))[0];
     if (!doc) return null;
     const [app] = await enrich([doc]);
     return app;
   },
 
   async findManyByIds(ids) {
-    const list = await aggregateCollection('applications');
-    const docs = list.filter(
-      (a) => ids.includes(a.id) || ids.includes(a.applicationId) || ids.includes(String(a._id))
-    );
-    return enrich(docs);
+    if (ids.length === 0) return [];
+    return enrich(await byIds(ids));
   },
 
   async update(id, patch) {
@@ -222,7 +268,6 @@ export const mongoApplicationRepo: ApplicationRepository = {
   },
 
   async all() {
-    const raws = await aggregateCollection('applications');
-    return enrich(raws);
+    return structuredClone(await allEnriched());
   },
 };

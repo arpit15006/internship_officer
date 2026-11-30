@@ -42,13 +42,35 @@ const OFFICER_SCOPE = {
   ],
 };
 
+/**
+ * Database-side pre-filter for reads: every row `isForOfficer` accepts, and
+ * none of the students' or coordinators' rows. It is deliberately a little
+ * wider than the rule (a blank or null audience falls through to the shape
+ * check), and `isForOfficer` still runs on what comes back, so the result is
+ * exactly what the full read produced. Without it every bell refresh read the
+ * whole shared collection, which grows with every student.
+ */
+const READ_SCOPE = {
+  $or: [
+    { audience: 'internship_cell' },
+    {
+      audience: { $in: [null, ''] },
+      recipientId: { $in: [null, ''] },
+      userId: { $in: [null, ''] },
+      studentId: { $in: [null, ''] },
+      enrollmentNumber: { $in: [null, ''] },
+      assignedDepartment: { $in: [null, ''] },
+    },
+  ],
+};
+
 export const mongoNotificationRepo: NotificationRepository = {
   async add(entry) {
     await NotificationModel.create(entry);
   },
 
   async list(query: NotificationQuery) {
-    let items = ((await aggregateCollection('notifications')) as Notification[]).filter((n) =>
+    let items = ((await aggregateCollection('notifications', READ_SCOPE)) as Notification[]).filter((n) =>
       isForOfficer(n as unknown as Record<string, unknown>),
     );
 
@@ -65,7 +87,7 @@ export const mongoNotificationRepo: NotificationRepository = {
   },
 
   async unreadCount() {
-    const list = await aggregateCollection('notifications');
+    const list = await aggregateCollection('notifications', { $and: [READ_SCOPE, { read: false }] });
     const unread = list.filter(
       (n) => n.read === false && isForOfficer(n as unknown as Record<string, unknown>),
     );

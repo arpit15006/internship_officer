@@ -8,6 +8,7 @@ import { csrfGuard } from './middleware/csrf';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler';
 import apiRoutes from './routes';
 import { contextStore } from './utils/compatibility';
+import { invalidateApplications } from './repositories/mongo/applicationRepo';
 
 export function createApp() {
   const app = express();
@@ -31,6 +32,17 @@ export function createApp() {
   // Setup AsyncLocalStorage context store for MongoDB compatibility queries
   app.use((req, res, next) => {
     contextStore.run({ req }, next);
+  });
+
+  // Writes made here must show at once in the shared applications copy
+  // (applicationRepo). Drop it when a write request starts, and again when it
+  // ends, in case a read rebuilt it from the old data in between.
+  app.use((req, res, next) => {
+    if (req.method !== 'GET' && req.method !== 'HEAD' && req.method !== 'OPTIONS') {
+      invalidateApplications();
+      res.on('finish', invalidateApplications);
+    }
+    next();
   });
 
   // Health check (unauthenticated).

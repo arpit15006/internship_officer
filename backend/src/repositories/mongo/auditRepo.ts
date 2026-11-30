@@ -25,7 +25,9 @@ export const mongoAuditRepo: AuditLogRepository = {
   },
 
   async listByEntity(entity, entityId) {
-    const list = await aggregateCollection('auditLogs');
+    // Filtered in the database: this runs on every application page, and used
+    // to read the whole audit log (kept for two years) to find a few rows.
+    const list = await aggregateCollection('auditLogs', { entity, entityId });
     const items = list.filter((a) => a.entity === entity && a.entityId === entityId);
     items.sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
     return cleanMany<AuditLog>(items);

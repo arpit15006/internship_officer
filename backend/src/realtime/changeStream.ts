@@ -1,6 +1,15 @@
 import mongoose from 'mongoose';
 import { logger } from '../config/logger';
 import { emitChange } from './io';
+import { invalidateApplications } from '../repositories/mongo/applicationRepo';
+
+/** Collections the shared applications copy is built from (applicationRepo). */
+const APPLICATION_SOURCES = new Set([
+  'applications', 'studentApplications', 'internshipApplications',
+  'students', 'studentProfiles',
+  'trainings', 'training',
+  'advertisements', 'internships', 'postedInternships',
+]);
 import { sendTemplateEmail } from '../email/mailer';
 import { env } from '../config/env';
 
@@ -141,6 +150,9 @@ export function startChangeStream(): void {
     };
     const coll = c.ns?.coll;
     if (!coll || !WATCHED.has(coll)) return;
+
+    // Before telling the browsers, so their refetch does not read the old copy.
+    if (APPLICATION_SOURCES.has(coll)) invalidateApplications();
 
     emitChange({
       resource: RESOURCE[coll] ?? coll,
