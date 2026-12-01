@@ -11,7 +11,7 @@ const APPLICATION_SOURCES = new Set([
   'advertisements', 'internships', 'postedInternships',
 ]);
 import { sendTemplateEmail } from '../email/mailer';
-import { env } from '../config/env';
+import { internshipCellInbox } from '../email/inbox';
 import { makeId } from '../utils/ids';
 
 /**
@@ -183,7 +183,7 @@ async function syncTraining(t: Doc): Promise<{ status: boolean; entries: number 
   // transition so replays and the reconcile never duplicate the mail.
   if (next === 'Training Completed' && out.status) {
     void sendTemplateEmail({
-      to: env.email.coordinator,
+      to: await internshipCellInbox(),
       toName: 'Internship Cell',
       template: 'training_completed',
       applicationId: String(app.id ?? appId),

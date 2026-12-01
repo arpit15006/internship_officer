@@ -18,6 +18,7 @@ import { AppError, NotFoundError } from '../utils/errors';
 import { recordAudit } from './auditService';
 import { notify } from './notificationService';
 import { sendTemplateEmail } from '../email/mailer';
+import { internshipCellInbox } from '../email/inbox';
 import { renderOfferLetter } from './documentService';
 import { logger } from '../config/logger';
 import type { ActorContext } from './context';
@@ -603,7 +604,7 @@ export async function markJoined(actor: ActorContext, id: string): Promise<Appli
   });
   // TEC inbox milestone email #2 (college rule): student onboarded/joined.
   void sendTemplateEmail({
-    to: env.email.coordinator,
+    to: await internshipCellInbox(),
     toName: 'Internship Cell',
     template: 'student_joined',
     applicationId: id,
@@ -701,7 +702,7 @@ export async function terminateApplication(
     },
   });
   void sendTemplateEmail({
-    to: env.email.coordinator,
+    to: await internshipCellInbox(),
     toName: 'Internship Cell',
     template: 'terminated',
     applicationId: id,
