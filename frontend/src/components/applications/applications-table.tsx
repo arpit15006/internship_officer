@@ -67,7 +67,15 @@ const DEPT_ITEMS: Record<string, string> = {
 };
 
 /** Extra columns a stage page can add after the four compact ones. */
-export type ExtraColumn = "interviewDate" | "trainingStart" | "status" | "joinedDate" | "rejectedDate" | "rejectedBy";
+export type ExtraColumn =
+  | "interviewDate"
+  | "trainingStart"
+  | "status"
+  | "joiningDate"
+  | "reportingVenue"
+  | "joinedDate"
+  | "rejectedDate"
+  | "rejectedBy";
 
 /** Closed by a rejection or termination: these can be undone, not rejected again. */
 const UNDOABLE = new Set(["Rejected", "Rejected by Department", "Terminated"]);
@@ -110,6 +118,18 @@ const EXTRA_COLUMNS: Record<ExtraColumn, { label: string; cell: (app: Applicatio
     cell: (a) => (a.trainingRecord?.startDate ? fmtDate(a.trainingRecord.startDate) : <span className="text-muted-foreground">Not started</span>),
   },
   status: { label: "Status", cell: (a) => <StatusBadge status={a.status} /> },
+  // From the offer letter (Ready To Join form).
+  joiningDate: {
+    label: "Joining Date",
+    cell: (a) =>
+      a.joiningDetails?.startDate ? (
+        <div>
+          <div>{fmtDate(a.joiningDetails.startDate)}</div>
+          {a.joiningDetails.joiningTime ? <div className="text-xs text-muted-foreground">{a.joiningDetails.joiningTime}</div> : null}
+        </div>
+      ) : "—",
+  },
+  reportingVenue: { label: "Reporting Venue", cell: (a) => a.joiningDetails?.reportingVenue || "—" },
   joinedDate: { label: "Joined On", cell: (a) => fmtDate(enteredAt(a, "Joined")) },
   rejectedDate: {
     label: "Rejected On",

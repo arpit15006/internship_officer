@@ -12,6 +12,16 @@ export type Role = (typeof ROLES)[number];
 // ---------------------------------------------------------------------------
 // Advertisement status
 // ---------------------------------------------------------------------------
+/**
+ * Longest free text a student may type on the application form. Sized so the
+ * printed application form stays one A4 page (the renderer also shrinks the
+ * font to fit). The Student portal form uses the same numbers.
+ */
+export const APPLICATION_TEXT_LIMITS = {
+  tasksCanPerform: 500,
+  supportInformation: 250,
+} as const;
+
 export const ADVERTISEMENT_STATUSES = [
   'Draft',
   'Published',

@@ -13,6 +13,10 @@ import { generateApplicationPdf, readDocument } from './documentService';
 import { sendTemplateEmail } from '../email/mailer';
 import type { EmailAttachment } from '../email/provider';
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from '../utils/errors';
+import { APPLICATION_TEXT_LIMITS } from '@icmp/shared';
+
+/** Characters a standard PDF font can print (WinAnsi): see documentService.printable. */
+const NOT_PRINTABLE = /[^\t\n\r\x20-\x7E\u00A0-\u00FF\u2013\u2014\u2018\u2019\u201C\u201D\u2022\u2026\u20AC]/g;
 
 /**
  * Student-facing writes to the TEC-owned `applications` collection.
@@ -58,6 +62,24 @@ export async function createStudentApplication(
   > | null;
   if (!ad || ad.isDeleted) throw new NotFoundError('Internship');
   if (ad.status !== 'Published') throw new ConflictError('This internship is not accepting applications');
+
+  // Free text: the printed application form is one page in a standard PDF
+  // font. Emoji and non-Latin scripts cannot be printed, so they are removed
+  // before saving (the form already strips them), then the length is checked.
+  if (input.formData && typeof input.formData === 'object') {
+    const fd = { ...(input.formData as Record<string, unknown>) };
+    for (const [key, max] of Object.entries(APPLICATION_TEXT_LIMITS)) {
+      const v = fd[key];
+      if (typeof v !== 'string') continue;
+      const clean = v.replace(NOT_PRINTABLE, '').trim();
+      if (clean.length > max) {
+        const label = key === 'tasksCanPerform' ? 'Tasks you can perform' : 'Additional statement';
+        throw new ValidationError(`${label} must be at most ${max} characters (it has ${clean.length}).`);
+      }
+      fd[key] = clean;
+    }
+    input = { ...input, formData: fd };
+  }
 
   const { user, student } = await resolveApplicant(sub);
   const enrollmentNumber = (student?.enrollmentNumber as string) || '';

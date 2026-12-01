@@ -114,6 +114,19 @@ function fmtShort(iso?: string): string {
 const dash = (v: unknown): string => (v === undefined || v === null || String(v).trim() === '' ? '—' : String(v).trim());
 
 /**
+ * Text a standard PDF font can draw. Helvetica covers WinAnsi only (Latin,
+ * curly quotes, dashes, bullets); pdf-lib throws on anything else, such as an
+ * emoji or Devanagari, and that failed the whole PDF. Such characters are
+ * dropped from student-typed paragraphs.
+ */
+function printable(s: string, f: { getCharacterSet(): number[] }): string {
+  const ok = new Set(f.getCharacterSet());
+  return Array.from(s)
+    .filter((ch) => /\s/.test(ch) || ok.has(ch.codePointAt(0) ?? 0))
+    .join('');
+}
+
+/**
  * The Parul University | NAAC A++ lockup, rasterised at 4x (1432x280) from
  * the master SVG. `white` is the reversed version for the offer letter's navy
  * band. Tries a few likely locations; null if none, and the caller falls back
@@ -207,16 +220,22 @@ export async function renderApplicationForm(app: Record<string, unknown>): Promi
   const ink = rgb(0.11, 0.18, 0.45);
 
   // --- primitives -----------------------------------------------------------
+  // Every string passes through printable(): one emoji or Hindi letter in any
+  // field (name, reference, signature) used to fail the whole PDF.
   const T = (s: string, x: number, y: number, size: number, f = font, color = dark) =>
-    page.drawText(s ?? '', { x, y, size, font: f, color });
-  const RT = (s: string, xr: number, y: number, size: number, f = font, color = dark) =>
-    page.drawText(s, { x: xr - f.widthOfTextAtSize(s, size), y, size, font: f, color });
-  const CT = (s: string, cx: number, y: number, size: number, f = font, color = dark) =>
-    page.drawText(s, { x: cx - f.widthOfTextAtSize(s, size) / 2, y, size, font: f, color });
+    page.drawText(printable(s ?? '', f), { x, y, size, font: f, color });
+  const RT = (s: string, xr: number, y: number, size: number, f = font, color = dark) => {
+    const t = printable(s ?? '', f);
+    page.drawText(t, { x: xr - f.widthOfTextAtSize(t, size), y, size, font: f, color });
+  };
+  const CT = (s: string, cx: number, y: number, size: number, f = font, color = dark) => {
+    const t = printable(s ?? '', f);
+    page.drawText(t, { x: cx - f.widthOfTextAtSize(t, size) / 2, y, size, font: f, color });
+  };
   const rule = (y: number, color = line, th = 0.75) =>
     page.drawLine({ start: { x: M, y }, end: { x: RIGHT, y }, thickness: th, color });
   const wrap = (s: string, f: typeof font, size: number, maxW: number): string[] => {
-    const words = String(s).split(/\s+/).filter(Boolean);
+    const words = printable(String(s), f).split(/\s+/).filter(Boolean);
     const lines: string[] = [];
     let cur = '';
     for (const w of words) {
@@ -275,7 +294,7 @@ export async function renderApplicationForm(app: Record<string, unknown>): Promi
   const posLine = `Position: ${pos}  |  Dept: ${dept}`;
   const posMax = RIGHT - (M + 150);
   let posSize = 8.5;
-  while (posSize > 6 && font.widthOfTextAtSize(posLine, posSize) > posMax) posSize -= 0.25;
+  while (posSize > 6 && font.widthOfTextAtSize(printable(posLine, font), posSize) > posMax) posSize -= 0.25;
   RT(posLine, RIGHT, y - 22, posSize, font, gray);
   y -= 50;
   rule(y, rgb(0.75, 0.75, 0.75), 1);
@@ -355,13 +374,57 @@ export async function renderApplicationForm(app: Record<string, unknown>): Promi
   });
   y -= 34;
 
+  // --- 4 + 5. Free text: always fits the one page ---------------------------
+  // Apply caps these at APPLICATION_TEXT_LIMITS, but older applications and
+  // wide words can still run long. Measure the space left above References →
+  // Signature (which keep their fixed layout) and shrink the font until both
+  // paragraphs fit; at the smallest size, cut the rest with an ellipsis rather
+  // than draw over the signature or off the page.
+  const declText =
+    'I hereby declare that the information provided by me is true and accurate. Any false or misleading information may disqualify me from the internship program.';
+  const declLines = wrap(declText, italic, 9, CW).length;
+  const SECTION_H = 23; // section(): 2 + 6 + 15
+  const FOOTER_TOP = 66; // footer rule at 58, plus clearance
+  const bottomH = SECTION_H + 47 + SECTION_H + declLines * 12 + 6 + 22 + SECTION_H + 54;
+  const textSpace = y - FOOTER_TOP - bottomH - 2 * SECTION_H - 2 * 6;
+  const tasksText = printable(dash(fd.tasksCanPerform), font);
+  const supportText = printable(
+    fd.supportInformation && String(fd.supportInformation).trim() ? String(fd.supportInformation) : '(Not provided)',
+    font,
+  );
+  let size = 9.5;
+  let tLines = wrap(tasksText, font, size, CW);
+  let sLines = wrap(supportText, font, size, CW);
+  const lineH = (sz: number) => sz * 1.37;
+  while (size > 7.5 && (tLines.length + sLines.length) * lineH(size) > textSpace) {
+    size -= 0.25;
+    tLines = wrap(tasksText, font, size, CW);
+    sLines = wrap(supportText, font, size, CW);
+  }
+  const maxLines = Math.max(2, Math.floor(textSpace / lineH(size)));
+  if (tLines.length + sLines.length > maxLines) {
+    const sKeep = Math.min(sLines.length, Math.max(1, Math.floor(maxLines / 3)));
+    const tKeep = Math.max(1, maxLines - sKeep);
+    const cut = (lines: string[], keep: number) =>
+      lines.length > keep ? [...lines.slice(0, keep - 1), `${lines[keep - 1].replace(/\s*\S*$/, '')} …`] : lines;
+    tLines = cut(tLines, tKeep);
+    sLines = cut(sLines, sKeep);
+  }
+  const drawLines = (lines: string[]) => {
+    for (const ln of lines) {
+      T(ln, M, y, size, font, dark);
+      y -= lineH(size);
+    }
+    y -= 6;
+  };
+
   // --- 4. Relevant tasks ----------------------------------------------------
   section(4, 'RELEVANT TASKS / EXPERIENCE');
-  y = para(dash(fd.tasksCanPerform), M, y, 9.5, font, dark, CW, 13) - 6;
+  drawLines(tLines);
 
   // --- 5. Support information ----------------------------------------------
   section(5, 'SUPPORT INFORMATION');
-  y = para(fd.supportInformation && String(fd.supportInformation).trim() ? String(fd.supportInformation) : '(Not provided)', M, y, 9.5, font, dark, CW, 13) - 6;
+  drawLines(sLines);
 
   // --- 6. References --------------------------------------------------------
   section(6, 'REFERENCES');
@@ -377,10 +440,7 @@ export async function renderApplicationForm(app: Record<string, unknown>): Promi
 
   // --- 7. Declaration -------------------------------------------------------
   section(7, 'DECLARATION');
-  y = para(
-    'I hereby declare that the information provided by me is true and accurate. Any false or misleading information may disqualify me from the internship program.',
-    M, y, 9, italic, gray, CW, 12,
-  );
+  y = para(declText, M, y, 9, italic, gray, CW, 12);
   y -= 6;
   const agreed = fd.declarationAccepted === true;
   T(`[${agreed ? 'X' : ' '}]  I agree to the above declaration.`, M, y, 9.5, bold, dark);
@@ -431,22 +491,28 @@ export async function renderOfferLetter(app: Record<string, unknown>): Promise<U
   const white = rgb(1, 1, 1);
   const M = 52, RIGHT = W - M, CW = RIGHT - M;
 
+  // Every string passes through printable(): one emoji or Hindi letter in any
+  // field (name, reference, signature) used to fail the whole PDF.
   const T = (s: string, x: number, y: number, size: number, f = font, color = dark) =>
-    page.drawText(s ?? '', { x, y, size, font: f, color });
-  const RT = (s: string, xr: number, y: number, size: number, f = font, color = dark) =>
-    page.drawText(s, { x: xr - f.widthOfTextAtSize(s, size), y, size, font: f, color });
-  const CT = (s: string, cx: number, y: number, size: number, f = font, color = dark) =>
-    page.drawText(s, { x: cx - f.widthOfTextAtSize(s, size) / 2, y, size, font: f, color });
+    page.drawText(printable(s ?? '', f), { x, y, size, font: f, color });
+  const RT = (s: string, xr: number, y: number, size: number, f = font, color = dark) => {
+    const t = printable(s ?? '', f);
+    page.drawText(t, { x: xr - f.widthOfTextAtSize(t, size), y, size, font: f, color });
+  };
+  const CT = (s: string, cx: number, y: number, size: number, f = font, color = dark) => {
+    const t = printable(s ?? '', f);
+    page.drawText(t, { x: cx - f.widthOfTextAtSize(t, size) / 2, y, size, font: f, color });
+  };
   // Draw a single-line value that must not overflow its cell: shrink the font
   // (down to 6pt) until it fits maxW, so long values never spill past the box.
   const fit = (s: string, x: number, y: number, size: number, maxW: number, f = font, color = dark) => {
-    const str = s ?? '';
+    const str = printable(s ?? '', f);
     let sz = size;
     while (sz > 6 && f.widthOfTextAtSize(str, sz) > maxW) sz -= 0.5;
     page.drawText(str, { x, y, size: sz, font: f, color });
   };
   const wrap = (s: string, f: typeof font, size: number, maxW: number): string[] => {
-    const words = String(s).split(/\s+/).filter(Boolean);
+    const words = printable(String(s), f).split(/\s+/).filter(Boolean);
     const lines: string[] = [];
     let cur = '';
     for (const w of words) {
