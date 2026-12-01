@@ -12,6 +12,7 @@ const APPLICATION_SOURCES = new Set([
 ]);
 import { sendTemplateEmail } from '../email/mailer';
 import { env } from '../config/env';
+import { makeId } from '../utils/ids';
 
 /**
  * Watch the shared collections this portal cares about and broadcast a
@@ -85,47 +86,145 @@ let streamStartedAt = 0;
  * Coordinator never writes applications; TEC projects the training event here.
  * Only advances within the training phase; never clobbers later/terminal states.
  */
-async function projectTrainingStatus(fullDoc: unknown): Promise<void> {
+type Doc = Record<string, unknown>;
+
+/**
+ * Application statuses at or after Round 2: only these get training entries.
+ * Rejected is included because an officer can reject during or after Round 2;
+ * the training still happened. (A training from before an Undo rejection is
+ * detached with supersededAt and skipped.)
+ */
+const ROUND2_OR_LATER = new Set([
+  'Selected For Training', 'Training In Progress', 'Training Completed', 'Ready To Join',
+  'Joined', 'Internship Completed', 'Rejected by Department', 'Terminated', 'Rejected',
+]);
+const str = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : '');
+
+/** The Round 2 timeline entries a training stands for. */
+function trainingEntries(t: Doc, app: Doc): { started: Doc; completed: Doc } {
+  const dept = str(t.assignedDepartment) || str(app.assignedDepartment);
+  const mentor = str(t.mentorName);
+  const by = str(t.coordinatorId) || str(t.createdBy) || 'coordinator';
+  const meta = { trainingId: str(t.id) || str(t.trainingId) };
+  const now = new Date().toISOString();
+  return {
+    started: {
+      id: makeId('tl'),
+      at: str(t.startedAt) || str(t.createdAt) || now,
+      type: 'training_in_progress',
+      title: 'Round 2 — Training Started',
+      description: `Training started${dept ? ` in ${dept}` : ''}${mentor ? `. Mentor: ${mentor}` : ''}.`,
+      by, role: 'coordinator', remarks: '',
+      previousStatus: 'Selected For Training', currentStatus: 'Training In Progress', metadata: meta,
+    },
+    completed: {
+      id: makeId('tl'),
+      at: str(t.completedAt) || str(t.updatedAt) || now,
+      type: 'training_completed',
+      title: 'Round 2 — Training Completed',
+      description: `Training completed${dept ? ` in ${dept}` : ''}.`,
+      by, role: 'coordinator', remarks: '',
+      previousStatus: 'Training In Progress', currentStatus: 'Training Completed', metadata: meta,
+    },
+  };
+}
+
+/**
+ * Bring one application in line with its training (Coordinator-owned):
+ *
+ *   - status: Training In Progress / Training Completed, only ever forward;
+ *   - timeline: the Round 2 "started" and "completed" entries. The projector
+ *     used to change only the status, so Round 2 never appeared on the
+ *     officer's or the student's timeline (Dec 2026).
+ *
+ * Idempotent: each entry is pushed only while the timeline has no entry of
+ * that type (checked in the same atomic update), so a change event and the
+ * startup reconcile can both run it.
+ */
+async function syncTraining(t: Doc): Promise<{ status: boolean; entries: number }> {
   const db = mongoose.connection.db;
-  const doc = fullDoc as { id?: string; applicationId?: string; status?: string; trainingStatus?: string } | undefined;
-  if (!db || !doc) return;
-  const appId = doc.applicationId || doc.id;
-  if (!appId) return;
-  const tStatus = String(doc.status ?? doc.trainingStatus ?? '').toUpperCase();
-  let next: string | null = null;
-  if (tStatus === 'ACTIVE') next = 'Training In Progress';
-  else if (tStatus === 'COMPLETED') next = 'Training Completed';
-  if (!next) return;
-  const allowedFrom =
-    next === 'Training In Progress'
-      ? ['Selected For Training']
-      : ['Selected For Training', 'Training In Progress'];
-  const res = await db.collection('applications').updateOne(
-    { $or: [{ id: appId }, { applicationId: appId }], status: { $in: allowedFrom } },
+  const out = { status: false, entries: 0 };
+  if (!db || t.supersededAt) return out; // detached by Undo rejection: belongs to an old cycle
+  const appId = str(t.applicationId);
+  if (!appId) return out;
+  const tStatus = String(t.status ?? t.trainingStatus ?? '').toUpperCase();
+  if (tStatus !== 'ACTIVE' && tStatus !== 'COMPLETED') return out;
+  const apps = db.collection('applications');
+  const byId = { $or: [{ id: appId }, { applicationId: appId }] };
+
+  // 1. Status (forward only), as before.
+  const next = tStatus === 'ACTIVE' ? 'Training In Progress' : 'Training Completed';
+  const allowedFrom = next === 'Training In Progress' ? ['Selected For Training'] : ['Selected For Training', 'Training In Progress'];
+  const res = await apps.updateOne(
+    { ...byId, status: { $in: allowedFrom } },
     { $set: { status: next, updatedAt: new Date().toISOString() } },
   );
+  out.status = res.modifiedCount > 0;
+
+  // 2. Timeline entries.
+  const app = (await apps.findOne(byId)) as Doc | null;
+  if (!app || !ROUND2_OR_LATER.has(String(app.status ?? app.applicationStatus ?? ''))) return out;
+  const timeline = Array.isArray(app.timeline) ? (app.timeline as Doc[]) : [];
+  const has = (type: string, status: string) => timeline.some((e) => e && (e.type === type || e.currentStatus === status));
+  const { started, completed } = trainingEntries(t, app);
+  const add: Doc[] = [];
+  if (!has('training_in_progress', 'Training In Progress')) add.push(started);
+  if (tStatus === 'COMPLETED' && !has('training_completed', 'Training Completed')) add.push(completed);
+  if (add.length) {
+    const r = await apps.updateOne(
+      { _id: app._id as never, 'timeline.type': { $nin: add.map((e) => e.type) } },
+      { $push: { timeline: { $each: add } } } as never,
+    );
+    if (r.modifiedCount > 0) out.entries = add.length;
+  }
+
   // TEC inbox milestone email #1 (college rule): a student finished training and
   // is back with TEC for the internship decision. Fires only on the actual
-  // transition (modifiedCount) so replays/re-saves never duplicate the mail.
-  if (next === 'Training Completed' && res.modifiedCount > 0) {
-    const app = (await db
-      .collection('applications')
-      .findOne({ $or: [{ id: appId }, { applicationId: appId }] })) as Record<string, unknown> | null;
-    if (app) {
-      void sendTemplateEmail({
-        to: env.email.coordinator,
-        toName: 'Internship Cell',
-        template: 'training_completed',
-        applicationId: String(app.id ?? appId),
-        data: {
-          name: String(app.studentName ?? ''),
-          enrollmentNumber: String(app.enrollmentNumber ?? ''),
-          role: String(app.advertisementTitle ?? ''),
-          department: String(app.assignedDepartment ?? app.department ?? ''),
-        },
-      }).catch((err) => logger.error('training_completed TEC mail failed', { err, appId }));
-    }
+  // transition so replays and the reconcile never duplicate the mail.
+  if (next === 'Training Completed' && out.status) {
+    void sendTemplateEmail({
+      to: env.email.coordinator,
+      toName: 'Internship Cell',
+      template: 'training_completed',
+      applicationId: String(app.id ?? appId),
+      data: {
+        name: String(app.studentName ?? ''),
+        enrollmentNumber: String(app.enrollmentNumber ?? ''),
+        role: String(app.advertisementTitle ?? ''),
+        department: String(app.assignedDepartment ?? app.department ?? ''),
+      },
+    }).catch((err) => logger.error('training_completed TEC mail failed', { err, appId }));
   }
+  if (out.status || out.entries) invalidateApplications();
+  return out;
+}
+
+async function projectTrainingStatus(fullDoc: unknown): Promise<void> {
+  if (fullDoc && typeof fullDoc === 'object') await syncTraining(fullDoc as Doc);
+}
+
+/**
+ * Catch up on trainings whose change events were missed (backend down or the
+ * stream reconnecting; a new stream does not replay old events) and on
+ * applications from before Round 2 entries existed. Runs whenever the stream
+ * starts. Trainings are few, so a full pass is cheap.
+ */
+async function reconcileTrainings(): Promise<void> {
+  const db = mongoose.connection.db;
+  if (!db) return;
+  let statuses = 0;
+  let entries = 0;
+  const cursor = db.collection('trainings').find({
+    status: { $in: ['ACTIVE', 'COMPLETED', 'active', 'completed'] },
+    supersededAt: { $exists: false },
+    applicationId: { $exists: true },
+  });
+  for await (const t of cursor) {
+    const r = await syncTraining(t as Doc);
+    if (r.status) statuses += 1;
+    entries += r.entries;
+  }
+  if (statuses || entries) logger.info('Training reconcile', { statusesProjected: statuses, timelineEntriesAdded: entries });
 }
 
 export function startChangeStream(): void {
@@ -194,6 +293,7 @@ export function startChangeStream(): void {
   });
 
   logger.info('MongoDB change stream started (real-time sync active)');
+  void reconcileTrainings().catch((err) => logger.error('training reconcile failed', { err }));
 }
 
 /**

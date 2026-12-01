@@ -91,6 +91,28 @@ function Field({ label, value }: { label: string; value: React.ReactNode }) {
   );
 }
 
+
+/** Audit actions in the same Round 1 / Round 2 language as the timeline. */
+const AUDIT_LABELS: Record<string, string> = {
+  APPLICATION_SUBMITTED: "Application submitted",
+  APPLICATION_WITHDRAWN: "Application withdrawn",
+  INTERVIEW_SCHEDULED: "Interview scheduled",
+  INTERVIEW_COMPLETED: "Round 1 complete",
+  TRAINING_STARTED: "Round 2 — training started",
+  SCHEDULE_UPDATED: "Round 2 — training schedule updated",
+  EVALUATION_SUBMITTED: "Round 2 — evaluation submitted",
+  ATTENDANCE_GENERATED: "Round 2 — attendance form generated",
+  TRAINING_COMPLETED: "Round 2 — training completed",
+  READY_TO_JOIN: "Ready to join (offer letter issued)",
+  APPLICATION_JOINED: "Joined",
+  APPLICATION_INTERNSHIP_COMPLETED: "Internship completed",
+  APPLICATION_REJECTED: "Rejected",
+  APPLICATION_REJECTED_BY_DEPARTMENT: "Rejected by department",
+  APPLICATION_TERMINATED: "Terminated",
+  APPLICATION_REJECTION_UNDONE: "Rejection undone",
+};
+const auditLabel = (action: string) => AUDIT_LABELS[action] ?? action.replaceAll("_", " ").toLowerCase();
+
 export default function ApplicationDetailPage({
   params,
 }: {
@@ -352,7 +374,7 @@ export default function ApplicationDetailPage({
               <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
                 <Field label="Mentor Name" value={app.trainingRecord.mentorName} />
                 <Field label="Mentor Contact" value={app.trainingRecord.mentorContact} />
-                <Field label="Duration" value={`${app.trainingRecord.duration} weeks`} />
+                <Field label="Duration" value={app.trainingRecord.duration ? `${app.trainingRecord.duration} day${Number(app.trainingRecord.duration) === 1 ? "" : "s"}` : "—"} />
                 <Field label="Start Date" value={fmtDate(app.trainingRecord.startDate)} />
                 <Field label="End Date" value={fmtDate(app.trainingRecord.endDate)} />
                 <Field label="Training Status" value={<Badge variant="outline" className="border-info/20 text-info bg-info/5">{app.trainingRecord.status}</Badge>} />
@@ -408,7 +430,7 @@ export default function ApplicationDetailPage({
         <div className="space-y-4">
           <Card className="p-6">
             <h2 className="mb-4 text-sm font-semibold">Application Timeline</h2>
-            <Timeline entries={app.timeline} />
+            <Timeline entries={app.timeline} department={(app as { assignedDepartment?: string | null }).assignedDepartment} />
           </Card>
 
           <Card className="p-6">
@@ -419,7 +441,7 @@ export default function ApplicationDetailPage({
               <ul className="space-y-3">
                 {app.auditHistory.map((a) => (
                   <li key={a.id} className="border-b border-border pb-2 last:border-0">
-                    <p className="text-sm font-medium">{a.action.replaceAll("_", " ")}</p>
+                    <p className="text-sm font-medium uppercase">{auditLabel(a.action)}</p>
                     <p className="text-xs text-muted-foreground">
                       {a.userName} · {fmtDateTime(a.timestamp)}
                     </p>

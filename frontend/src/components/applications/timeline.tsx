@@ -7,20 +7,54 @@ const DOT: Record<string, string> = {
   shortlisted: "bg-info",
   rejected: "bg-destructive",
   round1: "bg-success",
+  selected_for_training: "bg-success",
+  training_in_progress: "bg-info",
+  training_completed: "bg-success",
+  ready_to_join: "bg-info",
+  joined: "bg-success",
+  internship_completed: "bg-success",
+  rejected_by_department: "bg-destructive",
+  terminated: "bg-destructive",
 };
 
 /**
- * Entries written before Round 1 / Round 2 naming said "Selected For Training"
- * and "Interview Completed. Decision: …"; show them with today's wording.
+ * One name per step, the same on every application whatever wording the entry
+ * was stored with (older entries say "Applied", "Selected For Training",
+ * "Interview Completed. Decision: …"): Application Submitted → Interview
+ * Scheduled → Round 1 Complete → Round 2 — Training Started → Round 2 —
+ * Training Completed → Ready to Join → Joined → Internship Completed.
  */
-function display(e: TimelineEntry): { title: string; description: string } {
-  if (e.type === "selected_for_training") {
-    return { title: "Selected for Round 2", description: "Round 1 Complete." };
+const STEP_TITLES: Record<string, string> = {
+  applied: "Application Submitted",
+  interview_scheduled: "Interview Scheduled",
+  selected_for_training: "Round 1 Complete",
+  training_in_progress: "Round 2 — Training Started",
+  training_completed: "Round 2 — Training Completed",
+  ready_to_join: "Ready to Join (Offer Letter Issued)",
+  joined: "Joined",
+  internship_completed: "Internship Completed",
+};
+const STATUS_TO_TYPE: Record<string, string> = {
+  Applied: "applied",
+  "Interview Scheduled": "interview_scheduled",
+  "Selected For Training": "selected_for_training",
+  "Training In Progress": "training_in_progress",
+  "Training Completed": "training_completed",
+  "Ready To Join": "ready_to_join",
+  Joined: "joined",
+  "Internship Completed": "internship_completed",
+};
+
+function display(e: TimelineEntry, department?: string | null): { title: string; description: string } {
+  const step = STEP_TITLES[e.type] ? e.type : STATUS_TO_TYPE[e.currentStatus ?? ""] ?? STATUS_TO_TYPE[e.title] ?? "";
+  if (step === "selected_for_training") {
+    return { title: STEP_TITLES[step], description: `Selected for Round 2${department ? ` in ${department}` : ""}.` };
   }
-  return { title: e.title, description: e.description };
+  if (step === "applied") return { title: STEP_TITLES[step], description: e.description || "Application submitted by student." };
+  return { title: STEP_TITLES[step] ?? e.title, description: e.description };
 }
 
-export function Timeline({ entries }: { entries: TimelineEntry[] }) {
+export function Timeline({ entries, department }: { entries: TimelineEntry[]; department?: string | null }) {
   if (!entries.length) {
     return <p className="text-sm text-muted-foreground">No timeline events yet.</p>;
   }
@@ -30,7 +64,7 @@ export function Timeline({ entries }: { entries: TimelineEntry[] }) {
     <ol className="space-y-0">
       {sorted.map((e, i) => {
         const isLast = i === sorted.length - 1;
-        const { title, description } = display(e);
+        const { title, description } = display(e, department);
         return (
           <li key={`${e.id || 'tl'}_${i}`} className="flex gap-3">
             {/* Dot + connecting line column */}

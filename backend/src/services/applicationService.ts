@@ -33,7 +33,26 @@ export async function listApplications(query: ApplicationQuery) {
 export async function getApplication(id: string): Promise<ApplicationDetail> {
   const app = await repos.applications.findById(id);
   if (!app) throw new NotFoundError('Application');
-  const auditHistory = await repos.audit.listByEntity('application', id);
+  // Round 2 happens in the Coordinator portal, which audits it against the
+  // training (started, schedule, evaluation, completed): show those here too,
+  // so the officer sees the whole history of the application in one list.
+  const trainingIds: string[] = [];
+  const db = mongoose.connection.db;
+  if (db) {
+    const rows = await db
+      .collection('trainings')
+      .find({ $or: [{ applicationId: id }, { formerApplicationId: id }] })
+      .project({ id: 1 })
+      .toArray();
+    for (const t of rows) if (typeof t.id === 'string' && t.id) trainingIds.push(t.id);
+  }
+  const lists = await Promise.all([
+    repos.audit.listByEntity('application', id),
+    ...trainingIds.map((tid) => repos.audit.listByEntity('training', tid)),
+  ]);
+  const auditHistory = lists
+    .flat()
+    .sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
   return { ...app, auditHistory };
 }
 
