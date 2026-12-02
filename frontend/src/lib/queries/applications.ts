@@ -16,7 +16,7 @@ import { api, getAllPages, qs } from "@/lib/api";
 
 const KEY = "applications";
 
-type ApplicationDetail = Application & { auditHistory: AuditLog[] };
+type ApplicationDetail = Application & { auditHistory: AuditLog[]; otherApplications?: Application[] };
 
 export function useApplications(query: Partial<ApplicationQuery>) {
   return useQuery({

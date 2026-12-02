@@ -25,6 +25,8 @@ import type { ActorContext } from './context';
 
 export interface ApplicationDetail extends Application {
   auditHistory: AuditLog[];
+  /** The same student's other applications, newest first, for the officer's side-by-side view. */
+  otherApplications: Application[];
 }
 
 export async function listApplications(query: ApplicationQuery) {
@@ -54,7 +56,32 @@ export async function getApplication(id: string): Promise<ApplicationDetail> {
   const auditHistory = lists
     .flat()
     .sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
-  return { ...app, auditHistory };
+
+  // The student's other applications (other posts they applied to), found by
+  // the student's ids on the stored document with a database filter.
+  let otherApplications: Application[] = [];
+  if (db) {
+    const raw = (await db
+      .collection('applications')
+      .findOne({ $or: [{ id }, { applicationId: id }] }, { projection: { studentId: 1, userId: 1, enrollmentNumber: 1 } })) as
+      | Record<string, unknown>
+      | null;
+    const or: Record<string, string>[] = [];
+    for (const key of ['studentId', 'userId', 'enrollmentNumber']) {
+      const v = raw?.[key];
+      if (typeof v === 'string' && v.trim()) or.push({ [key]: v });
+    }
+    if (or.length) {
+      const rows = await db.collection('applications').find({ $or: or }).project({ id: 1, applicationId: 1 }).toArray();
+      const ids = [...new Set(rows.map((r) => String(r.id ?? r.applicationId ?? '')))].filter((x) => x && x !== app.id);
+      if (ids.length) {
+        otherApplications = (await repos.applications.findManyByIds(ids))
+          .filter((a) => a.id !== app.id)
+          .sort((a, b) => String(b.appliedDate).localeCompare(String(a.appliedDate)));
+      }
+    }
+  }
+  return { ...app, auditHistory, otherApplications };
 }
 
 function timelineEntry(
